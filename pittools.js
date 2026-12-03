@@ -7,6 +7,8 @@
 .pt .sw{flex:none;width:40px;height:24px;border-radius:99px;border:0;background:#2a3147;position:relative;padding:0}
 .pt .sw::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#8a93a8;transition:left .15s}
 .pt .sw.on{background:#3ddc97}.pt .sw.on::after{left:19px;background:#fff}
+.pt .eb{flex:none;border:0;background:#1b2440;color:#9fb7ff;border-radius:8px;width:30px;height:28px;font-size:13px}
+.pt .ecx{width:100%;margin-top:6px;padding:8px;border-radius:12px;border:1px solid #222233;background:transparent;color:#8a93a8;font-size:13px}
 .pt .xb{flex:none;border:0;background:#2a1820;color:#ff8a9a;border-radius:8px;width:30px;height:28px;font-size:13px}
 .pt .pst{font-size:12px;white-space:nowrap;color:#8a93a8}.pt .pst.up{color:#22c55e}
 .pt .ds{font-size:11px;color:#8a93a8;margin-top:2px;font-family:-apple-system,sans-serif}
@@ -27,7 +29,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const f2 = x => x == null || isNaN(x) ? '–' : Number(x).toFixed(2);
   const getPin = () => { try { return localStorage.getItem('dashPin') || sessionStorage.getItem('dashPin') || ''; } catch { return ''; } };
-  let LINES = [], R = {}, BUSY = false, root = null;
+  let LINES = [], R = {}, BUSY = false, root = null, EDIT = null, EKIND = '';   // EDIT = 고치는 중인 줄 (원문)
   const OPT = { RTH: false, EOD: false, REPEAT: true, SKIP: true }, SOPT = { EOD: false };
   const q = s => root.querySelector(s);
 
@@ -38,11 +40,49 @@
       const held = (s.bought || 0) - (s.sold || 0);
       const lab = off ? '꺼짐' : s.st === 'hold' ? `보유 ${held.toLocaleString()}주` : s.st === 'done' ? '끝' : (s.st || '대기');
       const det = s.st === 'hold' ? `<div class="ds">평단 ${f2(s.avg)} · 손절 ${f2(s.slPx)}${s.halfPx && !s.halfDone ? ' · 절반 ' + f2(s.halfPx) : ''}${s.tpPx ? ' · 익절 ' + f2(s.tpPx) : ''}</div>` : '';
-      return `<div class="pl ${off ? 'off' : ''}"><button class="sw ${off ? '' : 'on'}" data-tog="${i}" aria-label="켜기/끄기"></button><div class="t">${esc(t)}${det}</div><span class="pst ${s.st === 'hold' ? 'up' : ''}">${esc(lab)}</span><button class="xb" data-del="${i}" aria-label="지우기">✕</button></div>`;
+      return `<div class="pl ${off ? 'off' : ''}"><button class="sw ${off ? '' : 'on'}" data-tog="${i}" aria-label="켜기/끄기"></button><div class="t">${esc(t)}${det}</div><span class="pst ${s.st === 'hold' ? 'up' : ''}">${esc(lab)}</span><button class="eb" data-ed="${i}" aria-label="고치기">✎</button><button class="xb" data-del="${i}" aria-label="지우기">✕</button></div>`;
     }).join('') : '<div class="none">등록된 줄 없음</div>';
     el.querySelectorAll('[data-tog]').forEach(b => b.onclick = () => { const i = +b.dataset.tog, l = LINES[i]; LINES[i] = l.startsWith('#') ? l.replace(/^#\s*/, '') : '# ' + l; save(LINES[i].startsWith('#') ? '끔' : '켬'); });
+    el.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => edit(+b.dataset.ed));
     el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const i = +b.dataset.del; if (!confirm('이 줄을 지울까요?\n' + LINES[i])) return; LINES.splice(i, 1); save('지움'); });
     const c = document.getElementById('ptCount'); if (c) c.textContent = LINES.length + '줄';
+  }
+  function setEdit(l, kind) {
+    EDIT = l; EKIND = kind || '';
+    q('#nAdd').textContent = l && kind === 'b' ? '✓ 이 줄 고치기 (바로 저장)' : '＋ 이 줄 추가 (바로 저장)';
+    q('#sAdd').textContent = l && kind === 's' ? '✓ 매도 줄 고치기 (바로 저장)' : '＋ 매도 줄 추가 (바로 저장)';
+    q('#nCx').style.display = l && kind === 'b' ? '' : 'none'; q('#sCx').style.display = l && kind === 's' ? '' : 'none';
+  }
+  // ✎ 고치기: 줄을 만들기 칸에 불러온다 → 고친 뒤 버튼을 누르면 그 줄을 바꿔 저장 (켜짐/꺼짐은 그대로)
+  function edit(i) {
+    const l = LINES[i], t = l.replace(/^#\s*/, ''), s = R[l] || {};
+    if (s.st === 'hold') { msg('보유 중인 줄은 고치면 손절·익절 관리가 끊겨요 — 다 팔린 뒤에 고치세요', 1); return; }
+    let m = t.match(/^(\S+)\s+BUY\s+(\d+)\s+PIT(\d+M)\s*<\s*(\d+)\s+PEAK\d+M\s*>\s*(\d+)/i);
+    if (m) {
+      q('#nSym').value = m[1].toUpperCase(); q('#nTf').value = m[3].toUpperCase(); q('#nQty').value = m[2]; q('#nPit').value = m[4]; q('#nPeak').value = m[5];
+      const h = t.match(/HALF=R([\d.]+)/i), r = t.match(/RISK=([\d.]+)/i);
+      q('#nHalf').value = h ? h[1] : 0; q('#nRisk').value = r ? r[1] : 0;
+      OPT.RTH = /\bRTH\b/i.test(t); OPT.EOD = /\bEOD\b/i.test(t); OPT.REPEAT = /\bREPEAT\b/i.test(t); OPT.SKIP = !/\bNARROW\b/i.test(t);
+      opts(); setEdit(l, 'b'); q('#nAdd').scrollIntoView({ block: 'center', behavior: 'smooth' });
+      msg('아래 칸에서 고친 뒤 “이 줄 고치기”를 누르세요'); return;
+    }
+    m = t.match(/^(\S+)\s+SELL\s+(\d+)/i);
+    if (m) {
+      const tp = t.match(/TP=(\S+)/i), sl = t.match(/SL=(\S+)/i);
+      q('#sSym').value = m[1].toUpperCase(); q('#sQty').value = m[2]; q('#sTp').value = tp ? tp[1] : ''; q('#sSl').value = sl ? sl[1] : ''; SOPT.EOD = /\bEOD\b/i.test(t);
+      sOpts(); setEdit(l, 's'); q('#sAdd').scrollIntoView({ block: 'center', behavior: 'smooth' });
+      msg('아래 칸에서 고친 뒤 “매도 줄 고치기”를 누르세요'); return;
+    }
+    msg('이 줄은 만들기 칸 형식이 아니라 여기서 못 고쳐요 — 지우고 새로 추가하세요', 1);
+  }
+  function commit(l, kind) {   // 고치는 중이면 그 줄을 바꾸고 true
+    if (!EDIT || EKIND !== kind) return false;
+    const i = LINES.indexOf(EDIT);
+    if (i < 0) { setEdit(null); msg('고치던 줄이 목록에서 사라졌어요 — 다시 ✎ 눌러주세요', 1); return true; }
+    const nl = (EDIT.startsWith('#') ? '# ' : '') + l;
+    if (nl === EDIT) { msg('바뀐 게 없어요', 1); return true; }
+    if (LINES.some((x, k) => k !== i && x.replace(/^#\s*/, '') === l)) { msg('같은 줄이 이미 있어요', 1); return true; }
+    LINES[i] = nl; setEdit(null); save('고침'); return true;
   }
   function msg(t, err) { const m = q('.msg'); m.textContent = t; m.className = 'msg ' + (err ? 'err' : 'ok'); }
   async function save(m) {
@@ -105,18 +145,19 @@
 <div><label>절반 익절 (R)</label><input id="nHalf" type="number" inputmode="decimal" step="0.1" value="0.5"></div>
 <div><label>웅덩이 RSI (이 아래)</label>${inp('nPit', 25)}</div>
 <div><label>봉우리 RSI (이 위)</label>${inp('nPeak', 71)}</div>
-</div><div class="ob" id="nOpts"></div><div class="pv" id="nPrev"></div><button class="btn" id="nAdd">＋ 이 줄 추가 (바로 저장)</button></div>
+</div><div class="ob" id="nOpts"></div><div class="pv" id="nPrev"></div><button class="btn" id="nAdd">＋ 이 줄 추가 (바로 저장)</button><button class="ecx" id="nCx" style="display:none">고치기 취소</button></div>
 <div class="nb"><div class="h">갖고 있는 주식 매도 줄 (익절·손절) · 스나이퍼 물량 말고 따로 산 것만 · %는 평균단가 기준</div><div class="g">
 <div><label>종목</label>${sel('sSym', '<option>SOXL</option><option>SOXS</option>')}</div>
 <div><label>수량</label>${inp('sQty', 500)}</div>
 <div><label>익절 (가격 또는 +%)</label><input id="sTp" type="text" placeholder="예: 36 또는 +5%"></div>
 <div><label>손절 (가격 또는 −%)</label><input id="sSl" type="text" placeholder="예: 30 또는 -3%"></div>
-</div><div class="ob" id="sOpts"></div><div class="pv" id="sPrev"></div><button class="btn" id="sAdd">＋ 매도 줄 추가 (바로 저장)</button></div>
+</div><div class="ob" id="sOpts"></div><div class="pv" id="sPrev"></div><button class="btn" id="sAdd">＋ 매도 줄 추가 (바로 저장)</button><button class="ecx" id="sCx" style="display:none">고치기 취소</button></div>
 <div class="msg"></div>`;
     ['#nSym', '#nTf', '#nQty', '#nRisk', '#nHalf', '#nPit', '#nPeak'].forEach(s => q(s).addEventListener('input', () => q('#nPrev').textContent = build()));
     ['#sSym', '#sQty', '#sTp', '#sSl'].forEach(s => q(s).addEventListener('input', sOpts));
-    q('#nAdd').onclick = () => { const l = build(); if (LINES.includes(l)) { msg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); save('추가함'); };
-    q('#sAdd').onclick = () => { const l = sBuild(); if (!l) { msg('익절이나 손절을 넣어주세요', 1); return; } if (LINES.includes(l)) { msg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); save('매도 줄 추가함'); };
+    q('#nCx').onclick = q('#sCx').onclick = () => { setEdit(null); msg('고치기 취소'); };
+    q('#nAdd').onclick = () => { const l = build(); if (commit(l, 'b')) return; if (LINES.includes(l)) { msg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); save('추가함'); };
+    q('#sAdd').onclick = () => { const l = sBuild(); if (!l) { msg('익절이나 손절을 넣어주세요', 1); return; } if (commit(l, 's')) return; if (LINES.includes(l)) { msg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); save('매도 줄 추가함'); };
     opts(); sOpts();
     const mn = manual || {}; R = (mn.raw && mn.raw.rules) || {}; LINES = (mn.lines || []).slice(); list();
     clearInterval(window.__ptT); window.__ptT = setInterval(() => { if (!document.hidden) refresh(); }, 20000);
