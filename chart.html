@@ -413,6 +413,9 @@ function extra(D) {
     + `<div class="note">누적 실현손익(원) · 웨이브·MNQ는 거래 기록, 스나이퍼 장부·계좌2는 대시보드를 연 날의 자산 기록으로 그려요 (오늘부터 쌓임) · 환율은 그날 기록 기준</div></div>`;
 }
 main().catch(e => { $('#main').innerHTML = `<div class="chartbox"><div class="empty" style="color:var(--gold)">${esc(e.message || e)}</div></div>`; });
+// 오래(10분↑) 숨겼다 돌아오면 다시 불러온다 (차트·조건주문 상태가 오래된 채로 남지 않게)
+let __hidAt = 0;
+document.addEventListener('visibilitychange', () => { if (document.hidden) { __hidAt = Date.now(); return; } if (__hidAt && Date.now() - __hidAt > 600000) location.reload(); });
 // 당겨서 새로고침 — 맨 위에서 아래로 끌어내리면 다시 불러온다 (홈 화면 앱에서도 동작)
 (() => {
   const el = document.createElement('div');
