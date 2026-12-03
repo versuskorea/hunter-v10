@@ -65,10 +65,18 @@ async function tickBars(sym) {
   if (!TICKS || Date.now() - TICKS_AT > 30000) {
     TICKS_AT = Date.now();
     try {
-      const J = JSON.parse((await readVar('MANUAL_TICKS')) || '{}');
       const T = {};
-      if (J && J.v === 2) for (const [k, a] of Object.entries(J.S || {})) T[k] = a.map(t => [t[0] + J.b, ...t.slice(1)]);
-      else if (J && !J.v) Object.assign(T, J);
+      for (const name of ['MANUAL_DAYBARS', 'MANUAL_TICKS']) {   // 주간거래 보관본(빈칸 메움) 먼저, 최근 기록이 덮어씀
+        let J = {}; try { J = JSON.parse((await readVar(name)) || '{}'); } catch { J = {}; }
+        const U = {};
+        if (J && J.v === 2) for (const [k, a] of Object.entries(J.S || {})) U[k] = a.map(t => [t[0] + J.b, ...t.slice(1)]);
+        else if (J && !J.v) Object.assign(U, J);
+        for (const [k, a] of Object.entries(U)) {
+          const m = new Map((T[k] || []).map(t => [t[0], t]));
+          for (const t of a) { const o = m.get(t[0]); if (!o || t.length >= o.length) m.set(t[0], t); }
+          T[k] = [...m.values()].sort((x, y) => x[0] - y[0]);
+        }
+      }
       TICKS = T;
     } catch { TICKS = TICKS || {}; }
   }
