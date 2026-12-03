@@ -6,7 +6,7 @@ const OK = new Set(['0000', '0001', '5762', '5766', '5820', '5822']);
 export const EXCH = { // 시세 거래소 코드 → 주문 벤더 코드
   AX: '0066', OQ: '0537', NY: '0321',
 };
-export const SYMBOL_EXCH = { SOXL: 'AX', SOXS: 'AX', TQQQ: 'OQ', SQQQ: 'OQ', NVDL: 'OQ', UCO: 'AX', SCO: 'AX', TSLL: 'OQ' };
+export const SYMBOL_EXCH = { SOXL: 'AX', SOXS: 'AX', TQQQ: 'OQ', SQQQ: 'OQ', NVDL: 'OQ', UCO: 'AX', SCO: 'AX', TSLL: 'OQ', QQQ: 'OQ' };
 
 const mac = () => (process.env.MERITZ_MAC || '02A1B2C3D4E5').replace(/[^0-9A-Fa-f]/g, '').slice(0, 12).toUpperCase();
 
