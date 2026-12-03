@@ -259,7 +259,8 @@ function loop(my) {
   const run = async () => { if (my !== gen) return; const t0 = Date.now(); if (!document.hidden && marketLive()) await tick(my); setStat(); timer = setTimeout(run, marketLive() ? Math.max(300, 3000 - (Date.now() - t0)) : 60000); };   // 받는 시간 포함 3초 간격
   timer = setTimeout(run, 3000);
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { setStat(); loop(gen); } });
+let hidAt = 0;   // 오래(10분↑) 숨겨졌다 돌아오면 봉이 비어 있으니 페이지를 새로 불러온다
+document.addEventListener('visibilitychange', () => { if (document.hidden) { hidAt = Date.now(); return; } if (hidAt && Date.now() - hidAt > 600000) { location.reload(); return; } setStat(); loop(gen); });
 
 // ── 웅덩이 상태 (진입·손절·익절 선) — 20초마다
 let ENTRY = [], plines = [], PTF = 3, PLAB = [];
