@@ -190,11 +190,14 @@ function activeContract(){
   return 'MNQ' + codes[cm] + String(cy).slice(-2);
 }
 
+/* 미국 휴장일 (mnq_bot.py HOLIDAYS 와 같은 목록) */
+var MNQ_HOL = ['2026-01-01','2026-01-19','2026-02-16','2026-04-03','2026-05-25','2026-06-19','2026-07-03','2026-09-07','2026-11-26','2026-12-25',
+               '2027-01-01','2027-01-18','2027-02-15','2027-03-26','2027-05-31','2027-06-18','2027-07-05','2027-09-06','2027-11-25','2027-12-24'];
 /* 1분봉에서 매일 16:00 ET 이전 마지막 종가 */
 function closes1600(sym){
   var url = API + '/api/history?symbol=' + encodeURIComponent(sym)
           + '&start=' + ymd(-6) + '&end=' + ymd(1)
-          + '&interval=1m&_=' + Date.now();
+          + '&interval=1m&ext=1&_=' + Date.now();   // ext=1: 정규장 밖(휴장일·밤 세션) 봉도 받아 현재가가 멈추지 않게
   return fetch(url, {cache:'no-store'}).then(function(r){
     if(!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
@@ -216,7 +219,7 @@ function closes1600(sym){
       }else if(mins >= 16*60) continue;  // 16:00~18:00 제외 (15:59 봉이 마지막)
       if(!byDay[dkey] || sk > byDay[dkey][0]) byDay[dkey] = [sk, +b.close];
     }
-    var keys = Object.keys(byDay).sort();
+    var keys = Object.keys(byDay).filter(function(k){ return MNQ_HOL.indexOf(k) < 0; }).sort();   // 미국 휴장일 봉은 종가에서 뺌 (봇과 같게)
     if(keys.length < 3) throw new Error('1분봉 부족 (' + keys.length + '일)');
     return keys.map(function(k){ return {date:k, close:byDay[k][1], min:byDay[k][0]}; });
   });
