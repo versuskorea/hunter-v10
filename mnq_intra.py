@@ -32,7 +32,7 @@ USE_VWAP   = B._flag("INTRA_VWAP", "1")
 STATE      = os.getenv("INTRA_STATE", "mnq_intra_state.json")
 BOT_STATE  = os.getenv("STATE_FILE", "mnq_state.json")
 SKIP_DROP  = float(os.getenv("INTRA_SKIP", "0.025") or 0)   # 0=끔
-SKIP_DAYS  = {x.strip() for x in os.getenv("INTRA_SKIP_DAYS", "2026-11-27,2026-12-24").split(",") if x.strip()}
+SKIP_DAYS  = {x.strip() for x in os.getenv("INTRA_SKIP_DAYS", "2026-11-27,2026-12-24").split(",") if x.strip()} | B.NO_TRADE_DAYS   # 휴장·단축장 (봇과 같은 목록)
 TEST       = B._flag("INTRA_TEST", "0")         # 1이면 연결 점검만 하고 종료
 BUDGET_MIN = float(os.getenv("INTRA_BUDGET_MIN", "345"))   # 한 번 실행에서 쓸 최대 시간(분)
 CHECKS     = [(10, 0), (10, 30), (11, 0), (11, 30), (12, 0), (12, 30),
@@ -78,6 +78,9 @@ def bot_state():
         return {}
 
 # ─────────── 과거 밴드 (야후 5분봉, 헌터 API) ───────────
+PREVX = {}   # fetch_hist 가 채움: 시장 자료 기준 직전 거래일 종가
+
+
 def fetch_hist(today):
     """최근 LB 거래일의 {date: {"o": 09:30 시가, "c": [체크 직전 가격 12개]}}"""
     et = B.et_now()
@@ -94,6 +97,10 @@ def fetch_hist(today):
         hh, mm = (int(x) for x in t.split(":")[:2])
         by.setdefault(b["date"], {})[hh*60+mm] = (float(b.get("open") or c), float(c))
     out = {}
+    done = sorted(d for d in by if d < today and d not in B.HOLIDAYS and any(570 <= k < 960 for k in by[d]))
+    if done:   # 직전 거래일 마지막 정규장 가격 (단축장이면 일찍 끝난 가격) = 전일 종가 후보
+        d0 = done[-1]; k0 = max(k for k in by[d0] if 570 <= k < 960)
+        PREVX.update(date=d0, px=by[d0][k0][1])
     for day, m in by.items():
         if day >= today or 570 not in m: continue
         o = m[570][0]
@@ -398,6 +405,10 @@ def main():
     sig = sigma(st["hist"], today)
     q = bst.get("quote") or {}
     prev = float(q["px"]) if q.get("px") and q.get("date") and q["date"] < today else None
+    if PREVX.get("date") and (prev is None or q.get("date") != PREVX["date"]):
+        # 봇이 못 돌았거나(휴장·결제 문제 등) 기록이 오래됨 → 시장 자료의 직전 거래일 가격 사용
+        log(f"전일 종가: 봇 기록 {q.get('date')} ≠ 직전 거래일 {PREVX['date']} → 시장 자료 {PREVX['px']:,.2f} 사용")
+        prev = float(PREVX["px"])
     if prev is None:
         prev = st["hist"][max(st["hist"])]["c"][-1]
         log(f"전일 종가: 봇 기록 없음 → 야후 15:30 가격 {prev:,.2f} 사용")
