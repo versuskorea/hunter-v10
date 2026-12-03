@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 import * as M from './_meritz.js';
 import * as V from './_ghvars.js';
+import { clock } from './_manual_core.js';
 
 const OWNER = 'versuskorea';
 
@@ -31,7 +32,7 @@ function open_(s, salt) {
 }
 
 // 계좌 하나 읽기. keyEnv/secEnv: 그 계좌 앱키 환경변수 이름, varName/salt: 토큰 캐시 칸과 암호 소금
-async function account(vars, { keyEnv, secEnv, varName, salt }) {
+async function account(vars, { keyEnv, secEnv, varName, salt, px }) {
   const k0 = process.env.MERITZ_APP_KEY, s0 = process.env.MERITZ_APP_SECRET;
   try {
     if (!process.env[keyEnv] || !process.env[secEnv]) return { err: `${keyEnv} 없음` };
@@ -43,7 +44,14 @@ async function account(vars, { keyEnv, secEnv, varName, salt }) {
       try { await V.write(varName, seal(tok, salt), varName in vars); } catch { /* 무시 */ }
     };
     if (!tok || !(tok.exp > Date.now())) await fresh();
-    const run = async () => ({ hold: await M.holdings(tok), cash: await M.cashUSD(tok) });
+    const run = async () => {
+      const r = { hold: await M.holdings(tok), cash: await M.cashUSD(tok) };
+      if (px) {   // 메리츠 실시간 시세 (주간거래·프리·애프터 포함) — 대시보드 위 시세용
+        const ses = clock(new Date()).session; r.px = {};
+        if (ses !== 'closed') for (const s of px) { try { r.px[s] = await M.price(tok, s, ses); } catch (e) { if (e.code === 'TOKEN_DEAD') throw e; } }
+      }
+      return r;
+    };
     let r;
     try { r = await run(); } catch (e) { if (e.code !== 'TOKEN_DEAD') throw e; await fresh(); r = await run(); }
     return r;
@@ -98,8 +106,19 @@ export default async function handler(req, res) {
     sniperFile('plan.json'), sniperFile('wave.json'), sniperFile('config.json'),
     pubJson('mnq_state.json'), pubJson('mnq_intra_state.json'),
   ]);
-  const acct1 = lite ? null : await account(vars, { keyEnv: 'MERITZ_APP_KEY', secEnv: 'MERITZ_APP_SECRET', varName: 'MANUAL_TOKEN', salt: 'manual-token:' });
+  const acct1 = lite ? null : await account(vars, { keyEnv: 'MERITZ_APP_KEY', secEnv: 'MERITZ_APP_SECRET', varName: 'MANUAL_TOKEN', salt: 'manual-token:', px: ['SOXL', 'SOXS', 'QQQ'] });
   const acct2 = lite ? null : await account(vars, { keyEnv: 'MERITZ2_APP_KEY', secEnv: 'MERITZ2_APP_SECRET', varName: 'BO_TOKEN', salt: 'bo-token:' });
+
+  // 위 시세: 메리츠 실시간으로 덮고, 등락률 기준 = 정규장 중엔 전일 종가 · 그 밖(프리·애프터·주간거래)엔 최근 정규장 종가
+  if (!lite) {
+    const ses = clock(new Date()).session;
+    ['SOXL', 'SOXS', 'QQQ'].forEach((s, i) => {
+      const y = q[i]; if (!y) return;
+      const mp = acct1 && acct1.px && acct1.px[s];
+      if (mp > 0) { y.last = mp; y.src = 'mz'; }
+      if (ses !== 'regular' && y.reg > 0) y.prev = y.reg;
+    });
+  }
 
   // 웅덩이(조건주문) — 줄과 줄별 상태
   const mstate = pj(vars.MANUAL_STATE) || {};
