@@ -65,6 +65,7 @@ label{font-size:13px;color:var(--dim)}
 <div class="pane" id="p-wn">
 <div class="card">
   <h2>🌊 SOXL 웨이브</h2>
+  <div id="waveSl"></div>
   <div id="waveRows"></div>
   <div class="sub" style="margin-top:8px">모드</div>
   <div class="seg" id="waveMode"></div>
@@ -109,7 +110,8 @@ label{font-size:13px;color:var(--dim)}
 <div class="card">
   <h2>⚡ 계좌2 돌파</h2>
   <div class="seg" id="boMode"></div>
-  <div class="sub">LIVE 는 계좌2 돈으로 실제 주문. 보유 중일 때 OFF 로 바꾸지 마세요. 비중은 공격 50%·수비 100% 고정.</div>
+  <div class="sub">LIVE 는 계좌2 돈으로 실제 주문. 보유 중일 때 OFF 로 바꾸지 마세요. </div>
+  <div id="boSl" style="margin-top:8px"></div>
 </div>
 </div>
 
@@ -152,7 +154,6 @@ async function waveReset() {
 }
 // ── 버튼식 설정 (누르면 바로 저장)
 const R_WAVE = [
-  ['WAVE_CASH', '웨이브 비중', '스나이퍼가 안 쓰는 현금 중 웨이브에 쓸 비율', [['0', '끔'], ['0.3', '30%'], ['0.5', '50%'], ['1', '전부']], '0.3'],
   ['WAVE_KEEP', '수익 재투자', '웨이브로 번 돈을 다음 웨이브 금액에 계속 더함', [['1', '켬'], ['0', '끔']], '1'],
 ];
 const R_NIGHT = [
@@ -169,6 +170,24 @@ const R_MNQW = [
   ['INTRA_MAX', '최대 계약', '웨이브 상한 · 실제 수는 자산 × 배수와 증거금 여유로 정해짐', [['2', '2'], ['4', '4'], ['6', '6'], ['10', '10'], ['99', '제한 없음']], '2'],
   ['INTRA_LEV', '배수', '자산 × 배수로 계약 수 (최대 계약 안에서)', [['2', '×2'], ['3.3', '×3.3'], ['5', '×5']], '3.3'],
 ];
+// ── 슬라이더 (손 떼면 바로 저장, 0~100% · 5% 단위)
+const S_WAVE = [['WAVE_CASH', '웨이브 비중', '스나이퍼가 안 쓰는 현금 중 웨이브에 쓸 비율 · 0% = 끔', 0.3]];
+const S_BO = [
+  ['BO_W_ATK', '공격 비중', '공격일 돌파 때 계좌 자산 대비 매수 비율', 0.5],
+  ['BO_W_DEF', '수비 비중', '수비일 돌파 때 계좌 자산 대비 매수 비율', 1],
+  ['BO_SOXS_W', 'SOXS 비중', 'SOXL 전일 +2% 이상인 날 남는 현금 중 SOXS 에 쓸 비율', 0.5],
+];
+function sliders(el, list, vals) {
+  $(el).innerHTML = list.map(([k, t, hint, def]) => {
+    const p = Math.round((vals[k] == null || vals[k] === '' ? def : Number(vals[k])) * 100);
+    return `<div class="rt"><div class="n">${t} <b id="sv-${k}" style="float:right">${p}%</b></div><div class="sub" style="margin:0">${hint}</div><input type="range" min="0" max="100" step="5" value="${p}" style="width:100%;margin-top:6px;accent-color:#a78bfa" oninput="document.getElementById('sv-${k}').textContent=this.value+'%'" onchange="setS('${k}',this)"></div>`;
+  }).join('');
+}
+async function setS(k, el) {
+  const v = String(Number(el.value) / 100);
+  try { await api({ set: { [k]: v } }); V[k] = v; toast(`${el.value}% 저장됨 · 봇 다음 실행부터 적용`); }
+  catch (e) { toast('저장 실패: ' + (e.message || e), 1); }
+}
 let MV = {};
 function rows(el, list, vals, ep) {
   $(el).innerHTML = list.map(([k, t, hint, opts, def]) => {
@@ -235,6 +254,7 @@ async function load() {
   $('#seed').value = j.cfg && j.cfg.seed || '';
   $('#seedNow').textContent = j.cfg && !j.cfg.err ? `지금 시드 ${Number(j.cfg.seed).toLocaleString()} · 시작 ${j.cfg.start}` : (j.cfg && j.cfg.err || '');
   $('#extra').value = V.EXTRA_SHARES ?? 0;
+  sliders('#waveSl', S_WAVE, V); sliders('#boSl', S_BO, V);
   rows('#waveRows', R_WAVE, V, '/api/settings'); rows('#nightRows', R_NIGHT, V, '/api/settings');
   seg('#waveMode', [['OFF', 'OFF'], ['PAPER', 'PAPER'], ['LIVE', 'LIVE']], (V.WAVE_MODE || '').toUpperCase(), v => confirm(`웨이브 모드를 ${v} 로 바꿀까요?`) && saveVar('WAVE_MODE', v));
   seg('#boMode', [['OFF', 'OFF'], ['PAPER', 'PAPER'], ['LIVE', 'LIVE']], (V.BO_MODE || 'PAPER').toUpperCase(), v => confirm(`계좌2 돌파를 ${v} 로 바꿀까요?`) && saveVar('BO_MODE', v));
