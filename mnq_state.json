@@ -1,5 +1,12 @@
 {
-  "positions": [],
+  "positions": [
+    {
+      "entry": 27959.75,
+      "date": "2026-12-03",
+      "qty": 2,
+      "m": "atk"
+    }
+  ],
   "history": [
     {
       "entry": 30565.5,
@@ -163,10 +170,10 @@
     }
   ],
   "realized": 1154640.0,
-  "step": 0,
+  "step": 1,
   "equity": 45245452.0,
-  "last_date": "2026-12-02",
-  "contract": null,
+  "last_date": "2026-12-03",
+  "contract": "MNQH27",
   "cfg": {
     "buy_pct": 0.5,
     "sell_pct": 0.3,
@@ -191,16 +198,16 @@
     "dd_mult": 0.5,
     "dd_lb": 126,
     "dd_on": false,
-    "dd_pct": -12.42
+    "dd_pct": -12.99
   },
   "quote": {
-    "px": 27415.0,
-    "p1": 27572.0,
-    "p2": 27084.5,
-    "date": "2026-12-02",
-    "src": "MNQZ26.CME 16:00ET",
-    "buy_thr": 26949.0,
-    "contract": "MNQZ26",
+    "px": 27959.75,
+    "p1": 27710.0,
+    "p2": 27870.0,
+    "date": "2026-12-03",
+    "src": "MNQH27.CME 16:00ET",
+    "buy_thr": 27571.25,
+    "contract": "MNQH27",
     "total_q": 3,
     "want": 3,
     "afford": 5
