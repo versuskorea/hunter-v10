@@ -234,6 +234,11 @@ export function decide(r, st, ctx) {
   if (st.st === 'wait') {
     if (r.exp && (clk.tradeDate > r.exp || (clk.tradeDate === r.exp && closing))) return { act: 'EXPIRE', why: '만기까지 매수 조건 안 옴' };
     if (r.rth && clk.session !== 'regular') return { act: 'NONE' };
+    if (ctx.blackout) {   // 장 전환 구간: 신호가 떠도 사지 않고 그 신호는 버림
+      const s = ctx.sig;
+      if (r.cond.op === 'PIT' && s && s.fire && s.id !== st.lastSig) return { act: 'NONE', why: `장 전환 시간(미국 ${ctx.blackTxt})이라 진입 안 함`, skipSig: s.id };
+      return { act: 'NONE' };
+    }
     if (r.eod && closing) return { act: 'NONE' }; // 마감 직전엔 새로 안 들어감
     if (r.trend) {
       if (!ctx.trend) return { act: 'NONE', why: '추세 판단 불가' };
