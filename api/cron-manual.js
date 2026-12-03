@@ -100,6 +100,9 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
   const stopSlip = num(vars.MANUAL_STOP_SLIP, 0.02);
   const stopTight = num(vars.MANUAL_STOP_TIGHT, 0.002);   // 손절 지정가 = 손절가 −0.2%
   const minStopW = num(vars.MANUAL_MIN_STOPW, 0.01);      // 웅덩이 손절폭이 이보다 좁으면 건너뜀 (0 이면 끔)
+  // 장 전환 구간(주간거래→프리장, 미국시간 04:00 = 한국 18:00·서머타임 17:00) 앞뒤엔 새로 사지 않음. 형식 'HH:MM-HH:MM' (미국 동부시간), 0 이면 끔
+  const blackTxt = String(vars.MANUAL_BLACKOUT ?? '03:40-04:20').trim();
+  const blackout = (() => { const mm = blackTxt.match(/^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/); if (!mm) return false; const a = +mm[1] * 60 + +mm[2], b = +mm[3] * 60 + +mm[4], t = clk.et.min; return a <= b ? (t >= a && t < b) : (t >= a || t < b); })();
   const fastSec = num(vars.MANUAL_FAST_SEC, 2);            // 보유 중 손절 확인 간격(초), 0 이면 끔
   const waitMs = num(vars.MANUAL_WAIT_MIN, 2) * 60000;
   const floor = num(vars.MANUAL_CASH_FLOOR, 0);
@@ -325,7 +328,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
         if (r.eod) st.expDate = eodDate();
         if (lvText(st)) say.push(`${tag}🎯 ${r.sym} ${r.qty}주 감시 시작 (기준 ${fmt(avg)}) ${lvText(st)}`);
       }
-      const ctx = { px, clk, slip, stopSlip, stopTight, minStopW };
+      const ctx = { px, clk, slip, stopSlip, stopTight, minStopW, blackout, blackTxt };
       if (st.st === 'wait') {
         try {
           if (r.pit && (!r.rth || clk.session === 'regular')) {
