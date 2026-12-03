@@ -140,6 +140,17 @@ PAUSE_BUY = _flag("PAUSE_BUY", "0")   # 신규 매수만 중단 (보유분은 �
 PAUSE_ALL = _flag("PAUSE_ALL", "0")   # 전체 중단 (알림만)
 CLOSE_ALL = _flag("CLOSE_ALL", "0")   # 보유분 전량 청산
 FORCE_RUN = _flag("FORCE_RUN", "0")   # 장 마감 전/중복이어도 강제 실행 (테스트용)
+# ── 미국 휴장일·단축장 (CME 주식선물도 이날은 일찍 멈춤 → 16:00 시장가가 체결 안 됨) ──
+#   휴장일: 판정 안 하고, 그날 봉은 종가 목록에서 뺀다 (전일·그제 종가 = 실제 거래일)
+#   단축장: 판정 안 함 (그날 마지막 가격은 다음 거래일의 전일 종가로 그대로 씀)
+#   Variables MNQ_HOLIDAYS / MNQ_EARLY 로 날짜 추가 가능 (쉼표 구분)
+HOLIDAYS = {"2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25", "2026-06-19", "2026-07-03",
+            "2026-09-07", "2026-11-26", "2026-12-25", "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26",
+            "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24"}
+EARLY = {"2026-11-27", "2026-12-24", "2027-11-26"}
+HOLIDAYS |= {x.strip() for x in (os.getenv("MNQ_HOLIDAYS") or "").split(",") if x.strip()}
+EARLY |= {x.strip() for x in (os.getenv("MNQ_EARLY") or "").split(",") if x.strip()}
+NO_TRADE_DAYS = HOLIDAYS | EARLY
 WAIT_CLOSE = _flag("WAIT_CLOSE", "1")           # 16:00 ET 마감까지 대기 후 즉시 판정
 WAIT_MAX_SEC = int(float(os.getenv("WAIT_MAX_SEC", "420")))   # 최대 대기(초)
 ORDER_DEADLINE = int(float(os.getenv("ORDER_DEADLINE", "5")))  # 16:00 이후 N분 넘으면 주문 취소
@@ -602,7 +613,7 @@ def _kis_build(raw, off, days):
         if key not in by_day or mins > by_day[key][0]:
             by_day[key] = (mins, px)
     by_day = {k: v for k, v in by_day.items()
-              if datetime.strptime(k, "%Y-%m-%d").weekday() < 5}
+              if datetime.strptime(k, "%Y-%m-%d").weekday() < 5 and k not in HOLIDAYS}
     globals()["_KIS_NEAR"] = near
     return by_day
 
@@ -1091,6 +1102,14 @@ def main():
             log(f"대기 완료 — 현재 {_et.strftime('%H:%M:%S')} ET")
 
     INTRADAY = _et.hour < 16          # 미국 장 마감 전 = 미리보기
+    _td = _et.strftime("%Y-%m-%d")
+    if _td in NO_TRADE_DAYS and not FORCE_RUN:
+        _kind = "휴장일" if _td in HOLIDAYS else "단축장(일찍 마감)"
+        log(f"{_td} 미국 {_kind} — 판정·주문 쉼")
+        if st.get("noted_off") != _td:
+            st["noted_off"] = _td; save_state(st)
+            notify(f"📅 {_td} 미국 {_kind} — MNQ 봇 오늘 판정·주문 쉼 (선물이 일찍 멈춰 16:00 주문이 안 들어감) · 다음 거래일에 정상 판정")
+        return
     if INTRADAY and not FORCE_RUN:
         log(f"장 마감 전 ({_et.strftime('%H:%M')} ET) — 실행 스킵")
         return
