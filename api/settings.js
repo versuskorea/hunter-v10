@@ -48,6 +48,11 @@ async function putFile(path, data, sha, msg) {
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
+  // 웨이브 봇이 실행 중에 모드만 다시 읽는 용도 (PIN 없이 OFF/PAPER/LIVE 값만 돌려줌)
+  if (req.method === 'GET' && req.query && req.query.wavemode) {
+    try { const vv = await V.readAll(); return res.status(200).json({ ok: true, mode: String(vv.WAVE_MODE || 'OFF').toUpperCase() }); }
+    catch (e) { return res.status(500).json({ ok: false }); }
+  }
   const pin = (process.env.DASH_PIN || '').trim();
   if (!pin) return res.status(503).json({ ok: false, error: 'DASH_PIN 없음' });
   if (!safeEq(String(req.headers['x-pin'] || ''), pin)) return res.status(401).json({ ok: false, error: 'PIN 이 틀려요' });
