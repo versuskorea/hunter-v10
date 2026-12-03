@@ -44,6 +44,28 @@ const num = (v, d) => (v === undefined || v === '' || isNaN(Number(v)) ? d : Num
 const fmt = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
 // ── 1분 시세 기록 → 분봉 ─────────────────────────────────
+// 주간거래 봉 보관 (MANUAL_DAYBARS): MANUAL_TICKS 는 7.5시간치라 늦게 보면 주간거래 앞부분이 빠져 차트에 빈칸 → 주간거래 봉만 따로 5분마다 보관
+const DAY_KEEP_CHARS = 40000;   // GitHub 변수 한도(48KB) 안 — 넘으면 오래된 봉부터 버림 (대략 하루 반치)
+const isDayMin = m => clock(new Date(m * 60000 + 30000)).session === 'day';
+async function archiveDay(T, vars, saveVar) {
+  let A = {}; try { A = unpackTicks(JSON.parse(vars.MANUAL_DAYBARS || '{}')); } catch { A = {}; }
+  let dirty = false;
+  for (const [sym, arr] of Object.entries(T)) {
+    const a = A[sym] || [], map = new Map(a.map(x => [x[0], x]));
+    const last = a.length ? a[a.length - 1][0] : 0;
+    let ch = false;
+    for (const row of arr) {
+      if (row[0] < last - 30 || !isDayMin(row[0])) continue;   // 이미 보관한 구간은 건너뜀 (최근 30분은 봉이 고쳐질 수 있어 다시 봄)
+      const old = map.get(row[0]);
+      if (!old || (row.length >= old.length && old.join() !== row.join())) { map.set(row[0], row); ch = true; }
+    }
+    if (ch) { A[sym] = [...map.values()].sort((x, y) => x[0] - y[0]); dirty = true; }
+  }
+  if (!dirty) return;
+  let s = JSON.stringify(packTicks(A));
+  while (s.length > DAY_KEEP_CHARS) { for (const k of Object.keys(A)) A[k].splice(0, 30); s = JSON.stringify(packTicks(A)); }
+  await saveVar('MANUAL_DAYBARS', s);
+}
 const TICK_KEEP_MIN = 450;            // 7.5시간치 (3분봉 150개). 종목 2개여도 GitHub 변수 한도(48KB) 안
 const KST_ID = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 function kstIdOf(ms) {
@@ -439,6 +461,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
   }
 
   if (ticksDirty) { try { await saveVar('MANUAL_TICKS', JSON.stringify(packTicks(T))); } catch (e) { log.push(`시세 기록 저장 실패 ${e.message}`); } }
+  if (Math.floor(now.getTime() / 60000) % 5 === 0) { try { await archiveDay(T, vars, saveVar); } catch (e) { log.push(`주간거래 봉 보관 실패 ${e.message}`); } }
   S.lock = 0;
   S.last = `${clk.kst.date} ${clk.kst.hhmm} KST ${clk.session}`;
   await saveVar('MANUAL_STATE', JSON.stringify(S));
