@@ -62,7 +62,7 @@ function seg(el, opts, cur, pick) {
   $(el).innerHTML = opts.map(([v, t]) => `<button class="${String(v) === String(cur) ? 'on' : ''}" data-v="${v}">${t}</button>`).join('');
   $(el).querySelectorAll('button').forEach(b => b.onclick = () => pick(b.dataset.v));
 }
-function go() { const u = new URL(location.href); u.searchParams.set('s', SYM); u.searchParams.set('tf', TF); history.replaceState(null, '', u); reload(); }
+function go() { const u = new URL(location.href); u.searchParams.set('s', SYM); u.searchParams.set('tf', TF); history.replaceState(null, '', u); reload(); loadState(); }
 function drawSegs() {
   seg('#symSeg', [['SOXL', 'SOXL'], ['SOXS', 'SOXS']], SYM, v => { SYM = v; drawSegs(); go(); });
   seg('#tfSeg', [[1, '1분'], [3, '3분'], [5, '5분']], TF, v => { TF = +v; drawSegs(); go(); });
