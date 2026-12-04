@@ -13,6 +13,7 @@
 import crypto from 'node:crypto';
 import * as M from './_meritz.js';
 import * as V from './_ghvars.js';
+import { pushAll } from './_push.js';
 import { clock, tick } from './_manual_core.js';
 import { plan as makePlan, arm, stopHit, sxPlan, PX, ddMult } from './_bo_core.js';
 
@@ -28,6 +29,7 @@ function safeEq(a, b) {
   return d === 0;
 }
 async function tg(text) {
+  try { await pushAll(text); } catch { /* 앱 알림 실패는 무시 */ }
   const t = process.env.TG_TOKEN, c = process.env.TG_CHAT;
   if (!t || !c) return;
   try {
