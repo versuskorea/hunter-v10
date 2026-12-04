@@ -194,6 +194,10 @@ function render(j) {
     const q = px[s]; if (!q) return '';
     const c = pct(q.last, q.prev);
     return `<div class="chip"><span class="k">${s}</span><b>${f2(q.last)}</b><span class="${cls(c)}">${sg(c)}</span></div>`;
+  }).join('') + [['OIL', '유가', v => '$' + f2(v)], ['TNX', '10년물', v => f2(v) + '%']].map(([s, nm, fm]) => {   // 야후 (몇 분 지연)
+    const q = px[s]; if (!q || !(q.last > 0)) return '';
+    const c = pct(q.last, q.prev);
+    return `<div class="chip"><span class="k">${nm}</span><b>${fm(q.last)}</b><span class="${cls(c)}">${sg(c)}</span></div>`;
   }).join('');
   $('#fxTag').textContent = '환율 ' + f0(fx);
 
