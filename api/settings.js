@@ -18,6 +18,7 @@ const ALLOW = {
   WAVE_RES: v => { const x = Number(v); if (!(x >= 0 && x <= 1)) throw new Error('WAVE_RES 는 0~1'); return String(x); },
   BO_W_ATK: v => { const x = Number(v); if (!(x >= 0 && x <= 1)) throw new Error('0~1'); return String(x); },
   BO_W_DEF: v => { const x = Number(v); if (!(x >= 0 && x <= 1)) throw new Error('0~1'); return String(x); },
+  BO_VOLT: v => { const x = Number(v); if (!(x >= 0 && x <= 0.3)) throw new Error('BO_VOLT 는 0~0.3'); return String(x); },
   BO_SOXS_W: v => { const x = Number(v); if (!(x >= 0 && x <= 1)) throw new Error('0~1'); return String(x); },
   WAVE_KEEP: v => (String(v) === '0' ? '0' : '1'),
   // GitHub 변수는 빈 값을 못 받는다 → 줄이 하나도 없으면 '#'(주석, 봇은 무시)로 저장
