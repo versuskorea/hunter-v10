@@ -121,6 +121,9 @@ export default async function handler(req, res) {
     accts,
   ]);
 
+  // MNQ: 봇이 실제 거래하는 월물로 (야후 MNQ=F 는 근월물이라 롤 전후 값이 다름)
+  if (!lite && mnq && mnq.contract) { const y = await yq(`${mnq.contract}.CME`); if (y && y.last > 0) q[4] = y; }
+
   // 위 시세: 메리츠 실시간으로 덮고, 등락률 기준 = 정규장 중엔 전일 종가 · 그 밖(프리·애프터·주간거래)엔 최근 정규장 종가
   if (!lite) {
     const ses = clock(new Date()).session;
