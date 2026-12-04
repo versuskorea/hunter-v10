@@ -74,7 +74,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
   const clk = clock(now), et = clk.et, ses = clk.session;
   const mode = String(vars.BO_MODE || 'PAPER').toUpperCase();
   const slip = num(vars.BO_SLIP, 0.005), stopSlip = num(vars.BO_STOP_SLIP, 0.01);
-  const wAtk = num(vars.BO_W_ATK, PX.atk.w), wDef = num(vars.BO_W_DEF, PX.def.w), wSx = num(vars.BO_SOXS_W, 0.5);
+  const wAtk = num(vars.BO_W_ATK, 0.5), wDef = num(vars.BO_W_DEF, 1.0), wSx = num(vars.BO_SOXS_W, 0.5);
   const wOf = m => (m === 'atk' ? wAtk : wDef);
   // 변동성 맞춤 (BO_VOLT, 예 0.08): 비중 × (기준 변동폭 ÷ 최근 ATR5/종가), 최대 100%. 0 이면 끔
   const volT = num(vars.BO_VOLT, 0);
