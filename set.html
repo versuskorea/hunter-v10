@@ -112,6 +112,7 @@ label{font-size:13px;color:var(--dim)}
   <div class="seg" id="boMode"></div>
   <div class="sub">LIVE 는 계좌2 돈으로 실제 주문. 보유 중일 때 OFF 로 바꾸지 마세요. </div>
   <div id="boSl" style="margin-top:8px"></div>
+  <div class="rt"><div class="n">변동성 맞춤</div><div class="sub" style="margin:0">출렁이는 날은 덜, 조용한 날은 더 산다 (위 비중 × 기준 ÷ 최근 변동폭, 최대 100%). 백테스트 2016~ 8%: +105% / MDD −25%</div><div class="seg" id="boVolt" style="margin-top:6px"></div></div>
 </div>
 </div>
 
@@ -257,6 +258,7 @@ async function load() {
   sliders('#waveSl', S_WAVE, V); sliders('#boSl', S_BO, V);
   rows('#waveRows', R_WAVE, V, '/api/settings'); rows('#nightRows', R_NIGHT, V, '/api/settings');
   seg('#waveMode', [['OFF', 'OFF'], ['PAPER', 'PAPER'], ['LIVE', 'LIVE']], (V.WAVE_MODE || '').toUpperCase(), v => confirm(`웨이브 모드를 ${v} 로 바꿀까요?`) && saveVar('WAVE_MODE', v));
+  seg('#boVolt', [['0', '끔'], ['0.06', '6%'], ['0.08', '8%'], ['0.1', '10%']], String(Number(V.BO_VOLT || 0)), v => saveVar('BO_VOLT', v));
   seg('#boMode', [['OFF', 'OFF'], ['PAPER', 'PAPER'], ['LIVE', 'LIVE']], (V.BO_MODE || 'PAPER').toUpperCase(), v => confirm(`계좌2 돌파를 ${v} 로 바꿀까요?`) && saveVar('BO_MODE', v));
   seg('#nightMode', [['OFF', 'OFF'], ['PAPER', 'PAPER'], ['LIVE', 'LIVE']], (V.NIGHT_MODE || 'OFF').toUpperCase(), v => confirm(`밤 돌파를 ${v} 로 바꿀까요?`) && saveVar('NIGHT_MODE', v));
   const w = j.wave || {};
