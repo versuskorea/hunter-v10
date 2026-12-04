@@ -153,6 +153,21 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
   for (const r of rules) if (!seenBefore.has(r.key)) say.push(`📝 등록: ${r.key}\n   → ${r.side === 'SELL' ? '보유분 감시 시작' : r.pit ? `${r.pit.sec / 60}분 RSI ${r.pit.depth} 아래로 빠졌다가 30 위로 올라오면 매수` : '조건 대기'}`);
   for (const k of seenBefore) if (!keys.has(k)) say.push(`🗑 삭제: ${k}`);
   S.seen = [...keys];
+  // 끝난 1회용 줄(REPEAT 없음)은 목록(MANUAL)에서 자동으로 지운다
+  {
+    const drop = new Set(rules.filter(r => !r.repeat && ['done', 'expired'].includes((S.rules[r.key] || {}).st) && !(S.rules[r.key] || {}).ord).map(r => r.key));
+    if (drop.size) {
+      const norm = l => l.replace(/#.*/, '').trim().replace(/\s+/g, ' ');
+      const kept = String(vars.MANUAL || '').split(/\r?\n/).filter(l => !drop.has(norm(l)));
+      try {
+        await saveVar('MANUAL', kept.join('\n').trim() || '#');
+        for (const k of drop) { delete S.rules[k]; keys.delete(k); }
+        for (let i = rules.length - 1; i >= 0; i--) if (drop.has(rules[i].key)) rules.splice(i, 1);
+        S.seen = [...keys];
+        say.push(`🧹 끝난 줄 자동 삭제\n${[...drop].join('\n')}`);
+      } catch (e) { log.push(`끝난 줄 삭제 실패 ${e.message}`); }
+    }
+  }
   const open = Object.entries(S.rules).filter(([, st]) => st.ord);
   if (!rules.length && !open.length) {
     if (Object.keys(S.rules).length || say.length) { S.rules = {}; await saveVar('MANUAL_STATE', JSON.stringify(S)); }
@@ -328,8 +343,8 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
         ? { st: 'hold', bought: r.qty, sold: 0, rule: r }
         : { st: 'wait', bought: 0, sold: 0, rule: r };
       st.rule = r;
-      // REPEAT: 끝난 규칙은 다음 거래일에 다시 대기
-      if (r.repeat && ['done', 'expired'].includes(st.st) && !st.ord && (st.day || '') < clk.tradeDate) {
+      // REPEAT: 다 팔려 끝나면 바로 다시 대기 (같은 신호로는 다시 안 삼 — lastSig 유지), 기한 지남은 다음 거래일에
+      if (r.repeat && !st.ord && (st.st === 'done' || (st.st === 'expired' && (st.day || '') < clk.tradeDate))) {
         Object.assign(st, { st: 'wait', bought: 0, sold: 0, cost: 0, proceeds: 0, tpPx: null, slPx: null, expDate: null, exiting: null, tries: 0, pitLow: null, day: clk.tradeDate });
       }
       if (['done', 'error', 'expired'].includes(st.st) || st.ord) continue;
