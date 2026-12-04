@@ -171,7 +171,8 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
     }
   }
   const open = Object.entries(S.rules).filter(([, st]) => st.ord);
-  if (!rules.length && !open.length) {
+  const tickOn = clk.session !== 'closed' && sessions.includes(clk.session);   // 줄이 없거나 다 꺼져 있어도 장중엔 SOXL 1분봉을 계속 기록 (차트 빈칸 방지)
+  if (!rules.length && !open.length && !tickOn) {
     if (Object.keys(S.rules).length || say.length) { S.rules = {}; await saveVar('MANUAL_STATE', JSON.stringify(S)); }
     if (say.length) await notify(say.join('\n\n'));
     return { log: ['규칙 없음'] };
@@ -180,7 +181,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
   // 할 일 없으면 저장도 안 하고 끝 (장 닫힘 또는 모든 규칙 끝남)
   const live = rules.some(r => r.repeat || !['done', 'error', 'expired'].includes((S.rules[r.key] || {}).st));
   const sessionOk = clk.session !== 'closed' && sessions.includes(clk.session);
-  if (!open.length && (!live || !sessionOk)) {
+  if (!open.length && (!live || !sessionOk) && !tickOn) {
     if (say.length) { await saveVar('MANUAL_STATE', JSON.stringify(S)); await notify(say.join('\n\n')); }
     return { log: [live ? `장 닫힘 (${clk.session})` : '모든 규칙 끝남'] };
   }
