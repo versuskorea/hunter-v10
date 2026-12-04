@@ -147,6 +147,11 @@ async function pushReg() {
 }
 async function pushOn() {
   try {
+    if (window.__pushOn) {   // 켜져 있으면 끄기
+      const rg = await navigator.serviceWorker.getRegistration('/'); const sb = rg && await rg.pushManager.getSubscription();
+      if (sb) { await fetch('/api/push', { method: 'POST', headers: { 'x-pin': pin, 'content-type': 'application/json' }, body: JSON.stringify({ off: sb.endpoint }) }); await sb.unsubscribe(); }
+      toast('앱 알림 꺼짐'); return pushSt();
+    }
     const reg = await pushReg();
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') throw new Error('알림 허용이 안 됐어요 (아이폰 설정 → 알림 → HUNTER)');
@@ -168,7 +173,9 @@ async function pushSt() {
   try {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) { el.textContent = '이 화면에선 지원 안 됨 (홈 화면 앱에서 열기)'; return; }
     const reg = await navigator.serviceWorker.getRegistration('/'); const sub = reg && await reg.pushManager.getSubscription();
-    el.textContent = sub && Notification.permission === 'granted' ? '✅ 이 기기 알림 켜짐' : '꺼짐';
+    const on = !!(sub && Notification.permission === 'granted'); window.__pushOn = on;
+    el.textContent = on ? '✅ 이 기기 알림 켜짐' : '꺼짐';
+    const bt = $('#pushOn'); if (bt) { bt.textContent = on ? '알림 끄기' : '알림 켜기'; bt.style.background = on ? '#3a2430' : ''; }
   } catch { el.textContent = ''; }
 }
 setTimeout(pushSt, 600);
