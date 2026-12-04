@@ -261,6 +261,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
 
     // 8) SOXS 돌파 (남는 현금) ───────────────────────────
     await soxsLeg();
+    S.errMsg = null;   // 이번엔 끝까지 돌았으면 지난 오류 표시는 지운다 (일시적 시간초과가 계속 남지 않게)
   } catch (e) {
     const m = `${e.message}`.slice(0, 200);
     if (S.errMsg !== m) say.push(`${tag}❌ 오류: ${m}`);
