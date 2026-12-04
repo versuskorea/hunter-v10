@@ -20,6 +20,7 @@
 import crypto from 'node:crypto';
 import * as M from './_meritz.js';
 import * as V from './_ghvars.js';
+import { pushAll } from './_push.js';
 import { parseRules, clock, decide, pitSignal, trendOf, levels, nextWeekday, barTime, MIN_BARS, RSI_MODE, peakSignal, tick } from './_manual_core.js';
 
 function safeEq(a, b) {
@@ -30,6 +31,7 @@ function safeEq(a, b) {
 }
 
 async function tg(text) {
+  try { await pushAll(text); } catch { /* 앱 알림 실패는 무시 */ }
   const t = process.env.TG_TOKEN, c = process.env.TG_CHAT;
   if (!t || !c) return;
   try {
