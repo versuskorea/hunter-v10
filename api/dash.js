@@ -45,10 +45,11 @@ async function account(vars, { keyEnv, secEnv, varName, salt, px }) {
     };
     if (!tok || !(tok.exp > Date.now())) await fresh();
     const run = async () => {
-      const r = { hold: await M.holdings(tok), cash: await M.cashUSD(tok) };
+      const [hold, cash] = await Promise.all([M.holdings(tok), M.cashUSD(tok)]);   // 동시에 받기
+      const r = { hold, cash };
       if (px) {   // 메리츠 실시간 시세 (주간거래·프리·애프터 포함) — 대시보드 위 시세용
         const ses = clock(new Date()).session; r.px = {};
-        if (ses !== 'closed') for (const s of px) { try { r.px[s] = await M.price(tok, s, ses); } catch (e) { if (e.code === 'TOKEN_DEAD') throw e; } }
+        if (ses !== 'closed') await Promise.all(px.map(async s => { try { r.px[s] = await M.price(tok, s, ses); } catch (e) { if (e.code === 'TOKEN_DEAD') throw e; } }));
       }
       return r;
     };
@@ -62,7 +63,13 @@ async function account(vars, { keyEnv, secEnv, varName, salt, px }) {
   }
 }
 
+const YC = new Map();   // 야후 시세 10초 캐시 (연달아 새로고침해도 다시 안 받음)
 async function yq(sym) {
+  const hit = YC.get(sym);
+  if (hit && Date.now() - hit.t < 10000) return hit.v;
+  const v = await yq0(sym); if (v) YC.set(sym, { t: Date.now(), v }); return v;
+}
+async function yq0(sym) {
   try {
     const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${sym}?range=1d&interval=1m&includePrePost=true`, { headers: { 'User-Agent': 'Mozilla/5.0' } });
     const j = await r.json(); const res = j.chart.result[0]; const m = res.meta;
@@ -101,13 +108,18 @@ export default async function handler(req, res) {
   let vars = {};
   try { vars = await V.readAll(); } catch (e) { vars = { _err: String(e.message || e) }; }
 
-  const [q, plan, wave, cfg, mnq, mnqi] = await Promise.all([
-    lite ? [null, null, null, null, null] : Promise.all(['SOXL', 'SOXS', 'QQQ', 'KRW=X', 'MNQ=F'].map(yq)),
+  // 시세·파일·계좌를 한꺼번에 받는다 (계좌 둘은 앱키를 바꿔 끼우므로 서로는 차례로)
+  const accts = lite ? Promise.resolve([null, null]) : (async () => {
+    const a1 = await account(vars, { keyEnv: 'MERITZ_APP_KEY', secEnv: 'MERITZ_APP_SECRET', varName: 'MANUAL_TOKEN', salt: 'manual-token:', px: ['SOXL', 'SOXS', 'QQQ'] });
+    const a2 = await account(vars, { keyEnv: 'MERITZ2_APP_KEY', secEnv: 'MERITZ2_APP_SECRET', varName: 'BO_TOKEN', salt: 'bo-token:' });
+    return [a1, a2];
+  })();
+  const [q, plan, wave, cfg, mnq, mnqi, [acct1, acct2]] = await Promise.all([
+    lite ? [null, null, null, null, null, null, null] : Promise.all(['SOXL', 'SOXS', 'QQQ', 'KRW=X', 'MNQ=F', 'CL=F', '^TNX'].map(yq)),
     sniperFile('plan.json'), sniperFile('wave.json'), sniperFile('config.json'),
     pubJson('mnq_state.json'), pubJson('mnq_intra_state.json'),
+    accts,
   ]);
-  const acct1 = lite ? null : await account(vars, { keyEnv: 'MERITZ_APP_KEY', secEnv: 'MERITZ_APP_SECRET', varName: 'MANUAL_TOKEN', salt: 'manual-token:', px: ['SOXL', 'SOXS', 'QQQ'] });
-  const acct2 = lite ? null : await account(vars, { keyEnv: 'MERITZ2_APP_KEY', secEnv: 'MERITZ2_APP_SECRET', varName: 'BO_TOKEN', salt: 'bo-token:' });
 
   // 위 시세: 메리츠 실시간으로 덮고, 등락률 기준 = 정규장 중엔 전일 종가 · 그 밖(프리·애프터·주간거래)엔 최근 정규장 종가
   if (!lite) {
@@ -161,7 +173,7 @@ export default async function handler(req, res) {
 
   res.status(200).json({
     ok: true, at: new Date().toISOString(),
-    px: { SOXL: q[0], SOXS: q[1], QQQ: q[2], MNQ: q[4] }, fx: q[3] ? q[3].last : null,
+    px: { SOXL: q[0], SOXS: q[1], QQQ: q[2], MNQ: q[4], OIL: q[5], TNX: q[6] }, fx: q[3] ? q[3].last : null,
     acct1, acct2,
     extraShares: Number(vars.EXTRA_SHARES || 0),
     sniper: { plan, cfg },
