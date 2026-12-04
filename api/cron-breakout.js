@@ -76,6 +76,9 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
   const slip = num(vars.BO_SLIP, 0.005), stopSlip = num(vars.BO_STOP_SLIP, 0.01);
   const wAtk = num(vars.BO_W_ATK, PX.atk.w), wDef = num(vars.BO_W_DEF, PX.def.w), wSx = num(vars.BO_SOXS_W, 0.5);
   const wOf = m => (m === 'atk' ? wAtk : wDef);
+  // 변동성 맞춤 (BO_VOLT, 예 0.08): 비중 × (기준 변동폭 ÷ 최근 ATR5/종가), 최대 100%. 0 이면 끔
+  const volT = num(vars.BO_VOLT, 0);
+  const wEff = p => { const w = wOf(p.mode); return volT > 0 && p.atr > 0 && p.prevClose > 0 ? Math.min(1, w * volT / (p.atr / p.prevClose)) : w; };
   const waitMs = num(vars.BO_WAIT_MIN, 1) * 60000;
   const acct = String(vars.BO_ACCOUNT || '계좌2 돌파').trim();
   const tag = mode === 'LIVE' ? `🚀[${acct}] ` : `🚀[${acct} PAPER] `;
@@ -135,7 +138,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
       S.plan = { date: et.date, status: pl.mode === 'skip' ? 'skip' : 'wait', ...pl };
       const head = `${tag}📋 ${et.date} 계획: `;
       if (pl.mode === 'skip') say.push(`${head}쉼 — ${pl.why}`);
-      else say.push(`${head}${pl.mode === 'atk' ? '공격' : '수비'} (NQ ${pl.nqUp ? '200일선 위' : '200일선 아래'}, RSI ${pl.rsi.toFixed(1)}, 전일 ${pct(pl.prevret)})\n   돌파가 = 시가 + ${pl.k} × ATR5 ${fmt(pl.atr)} · 비중 ${Math.round(wOf(pl.mode) * 100)}% · 밤사이 손절 NQ −${pl.stop * 100}%`);
+      else say.push(`${head}${pl.mode === 'atk' ? '공격' : '수비'} (NQ ${pl.nqUp ? '200일선 위' : '200일선 아래'}, RSI ${pl.rsi.toFixed(1)}, 전일 ${pct(pl.prevret)})\n   돌파가 = 시가 + ${pl.k} × ATR5 ${fmt(pl.atr)} · 비중 ${Math.round(wEff(pl) * 100)}%${volT > 0 ? ` (변동성 맞춤 · 변동폭 ${(pl.atr / pl.prevClose * 100).toFixed(1)}%)` : ''} · 밤사이 손절 NQ −${pl.stop * 100}%`);
     }
 
     let want = S.want ?? null, why = '', sellSlip = slip;
@@ -174,7 +177,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
           }
           if (hi >= pl.level || px >= pl.level) {
             const eq = cash + qty * px;
-            const q = Math.floor((wOf(pl.mode) * mult * eq) / (px * (1 + slip)));
+            const q = Math.floor((wEff(pl) * mult * eq) / (px * (1 + slip)));
             if (mult < 1) log.push('계좌 고점 −20% 아래 → 비중 절반');
             pl.status = 'entered';
             if (q > 0) {
