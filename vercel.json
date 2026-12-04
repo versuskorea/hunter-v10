@@ -4,6 +4,14 @@
     {
       "source": "/",
       "destination": "/index.html"
+    },
+    {
+      "source": "/icon-192.png",
+      "destination": "/api/push?icon=192"
+    },
+    {
+      "source": "/icon-512.png",
+      "destination": "/api/push?icon=512"
     }
   ],
   "crons": [
