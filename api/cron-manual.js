@@ -349,7 +349,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
       st.rule = r;
       // REPEAT: 다 팔려 끝나면 바로 다시 대기 (같은 신호로는 다시 안 삼 — lastSig 유지), 기한 지남은 다음 거래일에
       if (r.repeat && !st.ord && (st.st === 'done' || (st.st === 'expired' && (st.day || '') < clk.tradeDate))) {
-        Object.assign(st, { st: 'wait', bought: 0, sold: 0, cost: 0, proceeds: 0, tpPx: null, slPx: null, expDate: null, exiting: null, tries: 0, pitLow: null, day: clk.tradeDate });
+        Object.assign(st, { st: 'wait', bought: 0, sold: 0, cost: 0, proceeds: 0, tpPx: null, slPx: null, expDate: null, exiting: null, tries: 0, pitLow: null, day: clk.tradeDate, halfDone: 0, halfPx: null, avg: null, peak: null });   // 절반 매도 표시도 비워야 다음 매매에서 다시 절반 익절
       }
       if (['done', 'error', 'expired'].includes(st.st) || st.ord) continue;
       let px;
