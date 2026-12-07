@@ -38,6 +38,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:14px/1.
     <a class="back" href="dash.html">‹</a>
     <div class="seg" id="symSeg"></div>
     <div class="seg" id="tfSeg"></div>
+    <div class="seg" id="swSeg"></div>
   </div>
   <div class="px"><span id="sym">SOXL</span><b id="last">-</b><span class="c" id="chg"></span><span class="s"><span class="dot" id="dot"></span><span id="stat">불러오는 중</span></span></div>
   <div class="ohlc" id="ohlc"></div>
@@ -292,6 +293,17 @@ async function loadState() {
     render(false);
   } catch (e) { $('#info').textContent = '상태 불러오기 실패 ' + (e.message || e); }
 }
+// 손절폭 1% 규칙 (MANUAL_MIN_STOPW): 누르면 끔 ↔ 켬
+let STOPW = null;
+function drawSW() { if (STOPW == null) return; const on = STOPW > 0; $('#swSeg').innerHTML = `<button class="${on ? 'on' : ''}" title="웅덩이 저점까지 1% 미만이면 안 사는 규칙">1%컷 ${on ? 'ON' : 'OFF'}</button>`; $('#swSeg button').onclick = togSW; }
+async function loadSW() { if (!pin) return; try { const j = await getJ('/api/settings', { 'x-pin': pin }); const v = j.vars && j.vars.MANUAL_MIN_STOPW; STOPW = v == null || v === '' ? 0.01 : Number(v); drawSW(); } catch { } }
+async function togSW() {
+  const nv = STOPW > 0 ? 0 : 0.01, b = $('#swSeg button'); b.textContent = '저장 중…';
+  try { const r = await fetch('/api/settings', { method: 'POST', headers: { 'x-pin': pin, 'content-type': 'application/json' }, body: JSON.stringify({ set: { MANUAL_MIN_STOPW: nv } }) }); const j = await r.json(); if (!r.ok || !j.ok) throw new Error(j.error || r.status); STOPW = nv; }
+  catch (e) { b.title = '저장 실패 ' + (e.message || e); }
+  drawSW();
+}
+loadSW();
 reload().then(loadState);
 setInterval(() => { if (!document.hidden) loadState(); }, 20000);
 </script>
