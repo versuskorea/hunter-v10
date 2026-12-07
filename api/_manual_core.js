@@ -181,10 +181,15 @@ export function peakSignal(bars, height = 80) {
   if (!bars || bars.length < MIN_BARS) return { fire: false, short: true, n: bars ? bars.length : 0 };
   const R = rsi(bars.map(b => b.c));
   const i = bars.length - 1;
-  if (!(R[i] !== null && R[i] < 70 && R[i - 1] !== null && R[i - 1] >= 70)) return { fire: false, rsi: R[i] };
-  let j = i - 1, mx = 0;
-  while (j >= 0 && R[j] !== null && R[j] >= 70) { mx = Math.max(mx, R[j]); j--; }
-  return { fire: mx > height, id: bars[i].id, max: mx, rsi: R[i] };
+  // 마지막 봉은 아직 만들어지는 중이라, 70 아래로 꺾인 봉을 1분 실행이 정확히 못 잡으면 영영 놓쳤음
+  // → 최근 3봉 안에서 꺾인 자리를 찾음 (같은 봉우리는 id 로 한 번만)
+  for (let k = i; k >= Math.max(1, i - 3); k--) {
+    if (!(R[k] !== null && R[k] < 70 && R[k - 1] !== null && R[k - 1] >= 70)) continue;
+    let j = k - 1, mx = 0;
+    while (j >= 0 && R[j] !== null && R[j] >= 70) { mx = Math.max(mx, R[j]); j--; }
+    return { fire: mx > height, id: bars[k].id, max: mx, rsi: R[i] };
+  }
+  return { fire: false, rsi: R[i] };
 }
 // days: 일봉, 최신 → 오래된 {date:'YYYY-MM-DD', c}. tradeDate 이전 봉만 사용
 export function trendOf(days, tradeDate) {
