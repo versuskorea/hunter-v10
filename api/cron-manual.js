@@ -48,7 +48,8 @@ const fmt = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })
 // ── 1분 시세 기록 → 분봉 ─────────────────────────────────
 // 주간거래 봉 보관 (MANUAL_DAYBARS): MANUAL_TICKS 는 7.5시간치라 늦게 보면 주간거래 앞부분이 빠져 차트에 빈칸 → 주간거래 봉만 따로 5분마다 보관
 const DAY_KEEP_CHARS = 40000;   // GitHub 변수 한도(48KB) 안 — 넘으면 오래된 봉부터 버림 (대략 하루 반치)
-const isDayMin = m => clock(new Date(m * 60000 + 30000)).session === 'day';
+// 주간거래 + 프리장 마지막 30분(9:00~9:30 ET): 야후 분봉에 SOXL 9:15~9:29 가 자주 비어 차트가 개장 직전에 끊김 → 봇 기록으로 채움
+const isDayMin = m => { const c = clock(new Date(m * 60000 + 30000)); return c.session === 'day' || (c.session === 'pre' && c.et.min >= 540); };
 async function archiveDay(T, vars, saveVar) {
   let A = {}; try { A = unpackTicks(JSON.parse(vars.MANUAL_DAYBARS || '{}')); } catch { A = {}; }
   let dirty = false;
