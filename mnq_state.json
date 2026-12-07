@@ -178,7 +178,7 @@
   "realized": 1154640.0,
   "step": 2,
   "equity": 45245452.0,
-  "last_date": "2026-12-04",
+  "last_date": "2026-12-07",
   "contract": "MNQH27",
   "cfg": {
     "buy_pct": 0.5,
@@ -204,18 +204,18 @@
     "dd_mult": 0.5,
     "dd_lb": 126,
     "dd_on": false,
-    "dd_pct": -12.21
+    "dd_pct": -14.54
   },
   "quote": {
-    "px": 27215.75,
-    "p1": 27959.75,
-    "p2": 27710.0,
-    "date": "2026-12-04",
+    "px": 26770.75,
+    "p1": 27215.75,
+    "p2": 27959.75,
+    "date": "2026-12-07",
     "src": "MNQH27.CME 16:00ET",
-    "buy_thr": 27571.25,
+    "buy_thr": 27079.5,
     "contract": "MNQH27",
     "total_q": 3,
     "want": 3,
-    "afford": 5
+    "afford": 4
   }
 }
