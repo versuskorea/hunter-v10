@@ -342,6 +342,11 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
         while (arr.length && arr[0][0] < nowMin - TICK_KEEP_MIN) { arr.shift(); ticksDirty = true; }
       } catch (e) { log.push(`${sym} 시세 기록 실패 ${e.message}`); }
     }
+    // 하루 손실 한도: 오늘(거래일, 한국 10시~다음날 10시) 손실로 끝난 매매가 MANUAL_MAX_LOSS번(기본 2) 이상이면 새 매수 중지
+    const maxLoss = num(vars.MANUAL_MAX_LOSS, 2);
+    const lossesToday = (() => { const g = {}; for (const t of S.trades || []) { if (t.d !== clk.tradeDate || t.pnl == null) continue; const k = t.sym + '|' + t.ref; g[k] = (g[k] || 0) + t.pnl; } return Object.values(g).filter(v => v < 0).length; })();
+    const haltBuy = maxLoss > 0 && lossesToday >= maxLoss;
+    if (haltBuy && S.halt !== clk.tradeDate) { S.halt = clk.tradeDate; say.push(`🛑 오늘 웅덩이 손실 ${lossesToday}번 → 오늘(${clk.tradeDate} 거래일)은 새 매수 중지\n   들고 있는 건 그대로 손절·익절 관리, 내일 한국 10시에 다시 시작`); }
     for (const r of rules) {
       const st = S.rules[r.key] ??= r.side === 'SELL'
         ? { st: 'hold', bought: r.qty, sold: 0, rule: r }
@@ -352,6 +357,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
         Object.assign(st, { st: 'wait', bought: 0, sold: 0, cost: 0, proceeds: 0, tpPx: null, slPx: null, expDate: null, exiting: null, tries: 0, pitLow: null, day: clk.tradeDate, halfDone: 0, halfPx: null, avg: null, peak: null });   // 절반 매도 표시도 비워야 다음 매매에서 다시 절반 익절
       }
       if (['done', 'error', 'expired'].includes(st.st) || st.ord) continue;
+      if (haltBuy && st.st === 'wait' && r.side !== 'SELL') continue;   // 손실 한도 넘은 날은 새로 안 삼
       let px;
       try { px = await getPx(r.sym); st.pxFails = 0; } catch (e) {
         log.push(`${r.sym} 시세 실패 ${e.message}`);
