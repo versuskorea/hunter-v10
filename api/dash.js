@@ -141,6 +141,7 @@ export default async function handler(req, res) {
     lines: String(vars.MANUAL || '').split('\n').map(s => s.trim()).filter(s => s && s !== '#'),
     rules: mstate.rules || mstate.R || null,
     raw: mstate,
+    halt: mstate.halt === clock(new Date()).tradeDate,   // 오늘 손실 한도로 새 매수 중지
   };
 
   // 웨이브 기록: 대시보드는 최근 30건, 차트(full)는 전부 (레이스·활동 피드용)
