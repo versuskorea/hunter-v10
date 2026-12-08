@@ -1,12 +1,6 @@
 {
   "positions": [
     {
-      "entry": 27959.75,
-      "date": "2026-12-03",
-      "qty": 2,
-      "m": "atk"
-    },
-    {
       "entry": 27215.75,
       "date": "2026-12-04",
       "qty": 1,
@@ -173,12 +167,22 @@
       "exit_date": "2026-11-30",
       "pnl_krw": 5347520.0,
       "reason": "MOC"
+    },
+    {
+      "entry": 27959.75,
+      "date": "2026-12-03",
+      "qty": 2,
+      "m": "atk",
+      "exit": 27000.0,
+      "exit_date": "2026-12-08",
+      "pnl_krw": -5221040.0,
+      "reason": "MOC"
     }
   ],
-  "realized": 1154640.0,
+  "realized": -4066400.0,
   "step": 2,
-  "equity": 45245452.0,
-  "last_date": "2026-12-07",
+  "equity": 40024412.0,
+  "last_date": "2026-12-08",
   "contract": "MNQH27",
   "cfg": {
     "buy_pct": 0.5,
@@ -204,18 +208,18 @@
     "dd_mult": 0.5,
     "dd_lb": 126,
     "dd_on": false,
-    "dd_pct": -14.54
+    "dd_pct": -15.94
   },
   "quote": {
-    "px": 26770.75,
-    "p1": 27215.75,
-    "p2": 27959.75,
-    "date": "2026-12-07",
+    "px": 27000.0,
+    "p1": 26770.75,
+    "p2": 27215.75,
+    "date": "2026-12-08",
     "src": "MNQH27.CME 16:00ET",
-    "buy_thr": 27079.5,
+    "buy_thr": 26636.75,
     "contract": "MNQH27",
     "total_q": 3,
     "want": 3,
-    "afford": 4
+    "afford": 5
   }
 }
