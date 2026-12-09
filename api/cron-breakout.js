@@ -362,6 +362,16 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
 
   async function finish() {
     S.lock = 0;
+    // 실시간 자산·최대 낙폭 (보유 중에도 시가평가) — 가격을 못 받으면 건너뜀
+    try {
+      const live = mode === 'LIVE', P = S.paper || {};
+      const c0 = live ? cash : P.cash, q0 = live ? qty : (P.qty || 0), s0 = live ? sq : (P.sq || 0);
+      const pq = async s => ses === 'pre' ? ((await mkt.yahoo(s, '1m', '1d', true)).slice(-1)[0] || {}).c : await broker.price(s, ses === 'day' ? 'day' : ses === 'after' ? 'after' : 'regular');
+      let eq = c0, ok = c0 >= 0;
+      if (q0 > 0) { const p = await pq(SYM); ok = ok && p > 0; eq += q0 * (p || 0); }
+      if (s0 > 0) { const p = await pq(SX); ok = ok && p > 0; eq += s0 * (p || 0); }
+      if (ok && eq > 0) { S.eqNow = eq; S.eqPeak = Math.max(S.eqPeak || S.peakEq || eq, eq); S.maxDD = Math.min(S.maxDD || 0, eq / S.eqPeak - 1); }
+    } catch { /* 표시용 — 실패해도 매매에는 영향 없음 */ }
     S.last = `${clk.kst.date} ${clk.kst.hhmm} KST ${ses}`;
     await save();
     if (say.length) await notify(say.join('\n'));
