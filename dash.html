@@ -450,13 +450,13 @@ async function loadRatios() {
   }
   catch (e) { const el = $('#ratioCard'); if (el) el.innerHTML = `<h2>⚖️ 비중 조절</h2><div class="err">${esc(e.message || e)}</div>`; }
 }
-function mlFill() { const s = $('#mlSel'); if (!s) return; if (!s.options.length) s.innerHTML = [...Array(11).keys()].map(n => `<option value="${n}">${n === 0 ? '한도 없음' : n + '번'}</option>`).join(''); if (RV) s.value = String(RV.MANUAL_MAX_LOSS == null || RV.MANUAL_MAX_LOSS === '' ? 2 : RV.MANUAL_MAX_LOSS); }
+function mlFill() { const s = $('#mlSel'); if (!s) return; if (!s.options.length) s.innerHTML = [...Array(11).keys()].map(n => `<option value="${n}">${n === 0 ? '한도 없음' : n + '번'}</option>`).join(''); s.value = String(!RV || RV.MANUAL_MAX_LOSS == null || RV.MANUAL_MAX_LOSS === '' ? (s.dataset.v || 2) : RV.MANUAL_MAX_LOSS); }
 async function setMaxLoss(v) {
   const m = $('#mlMsg'); m.textContent = '저장 중…';
   try {
     const r = await fetch('/api/settings', { method: 'POST', headers: { 'x-pin': window.__pin || getPin(), 'content-type': 'application/json' }, body: JSON.stringify({ set: { MANUAL_MAX_LOSS: v } }) });
     const j = await r.json(); if (!r.ok || !j.ok) throw new Error(j.error || r.status);
-    if (RV) RV.MANUAL_MAX_LOSS = v; m.textContent = '저장됨 · ' + (v === '0' ? '한도 없음' : v + '번') + ' · 봇 다음 실행(1분 안)부터 적용';
+    if (RV) RV.MANUAL_MAX_LOSS = v; $('#mlSel').dataset.v = v; m.textContent = '저장됨 · ' + (v === '0' ? '한도 없음' : v + '번') + ' · 봇 다음 실행(1분 안)부터 적용';
   } catch (e) { m.textContent = '저장 실패: ' + (e.message || e); mlFill(); }
 }
 async function setRatio(k, v) {
@@ -468,7 +468,7 @@ async function setRatio(k, v) {
   } catch (e) { RV[k] = old; drawRatios(); rmsg('저장 실패: ' + (e.message || e), 1); }
 }
 
-mlFill();
+mlFill(); fetch('/api/settings', { headers: { 'x-pin': window.__pin || getPin() }, cache: 'no-store' }).then(r => r.json()).then(j => { const v = j && j.vars && j.vars.MANUAL_MAX_LOSS, s = $('#mlSel'); if (s) { s.dataset.v = v == null || v === '' ? '2' : String(v); s.value = s.dataset.v; } }).catch(() => {});
 load();
 setInterval(load, 60000);
 // 카드 아무 데나 누르면 그 카드의 차트(보드)로 이동 — 링크·버튼·펼치기는 원래대로
