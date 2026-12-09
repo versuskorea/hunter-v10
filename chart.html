@@ -293,9 +293,10 @@ async function main() {
       + row('보유', pos && pos.qty ? `${pos.qty}주 @ ${fmt(pos.entry)}` : '없음')
       + (K === 'bo' ? (() => {
           const P = S.paper || {}, A = D.acct2 || {}, live = String(src.mode || '').toUpperCase() === 'LIVE';
-          const pL = D.px && D.px.SOXL && D.px.SOXL.last, pS = D.px && D.px.SOXS && D.px.SOXS.last;
+          const pL = (D.px && D.px.SOXL && D.px.SOXL.last) || (sym === 'SOXL' && cur && cur.y), pS = (D.px && D.px.SOXS && D.px.SOXS.last) || (sym === 'SOXS' && cur && cur.y);
           const hq = s => live ? ((A.hold || {})[s] || {}).qty || 0 : (s === 'SOXL' ? P.qty || 0 : P.sq || 0);
           const c0 = live ? A.cash : P.cash; if (c0 == null) return '';
+          if ((hq('SOXL') && !pL) || (hq('SOXS') && !pS)) return row('자산', '시세를 못 받아 계산 보류');
           const eq = c0 + hq('SOXL') * (pL || 0) + hq('SOXS') * (pS || 0);
           const pk = Math.max(S.eqPeak || S.peakEq || eq, eq), dd = eq / pk - 1, mdd = Math.min(S.maxDD || 0, dd);
           const st = live ? null : P.start;
