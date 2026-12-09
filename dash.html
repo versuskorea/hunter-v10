@@ -471,6 +471,7 @@ async function setRatio(k, v) {
 mlFill(); fetch('/api/settings', { headers: { 'x-pin': window.__pin || getPin() }, cache: 'no-store' }).then(r => r.json()).then(j => { const v = j && j.vars && j.vars.MANUAL_MAX_LOSS, s = $('#mlSel'); if (s) { s.dataset.v = v == null || v === '' ? '2' : String(v); s.value = s.dataset.v; } }).catch(() => {});
 load();
 setInterval(load, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });   // 다른 앱 보다 돌아오면 바로 새로고침
 // 카드 아무 데나 누르면 그 카드의 차트(보드)로 이동 — 링크·버튼·펼치기는 원래대로
 document.addEventListener('click', e => {
   if (e.target.closest('a,button,summary,details,input,select,textarea')) return;
