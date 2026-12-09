@@ -24,8 +24,7 @@ const ALLOW = {
   // 웅덩이 손절폭 최소 (0 = 규칙 끔). 변수를 지우면 기본 1% 로 돌아가므로 끌 때는 0 으로 저장
   MANUAL_MIN_STOPW: v => { const x = Number(v); if (!(x >= 0 && x <= 0.05)) throw new Error('MANUAL_MIN_STOPW 는 0~0.05'); return String(x); },
   // GitHub 변수는 빈 값을 못 받는다 → 줄이 하나도 없으면 '#'(주석, 봇은 무시)로 저장
-  // 2026-12-09 결정: 매수(BUY) 줄은 저장 안 함 — 웅덩이 매수 봇 다시 안 함
-  MANUAL: v => { const L = String(v).replace(/\r/g, '').split('\n').map(s => s.trim()).filter(s => s && s !== '#'); if (L.some(l => !l.startsWith('#') && /\bBUY\b/i.test(l))) throw new Error('웅덩이 매수 줄은 다시 만들지 않기로 했습니다 (2026-12-09)'); return L.join('\n') || '#'; },
+  MANUAL: v => String(v).replace(/\r/g, '').split('\n').map(s => s.trim()).filter(s => s && s !== '#').join('\n') || '#',
 };
 const SHOW = [...Object.keys(ALLOW), 'MANUAL_RSI', 'MANUAL_STOP_TIGHT', 'MANUAL_MIN_STOPW'];
 
