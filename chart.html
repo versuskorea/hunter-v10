@@ -291,6 +291,17 @@ async function main() {
       + row('돌파가', lv && sameDay ? fmt(lv) + (isSx ? ' (시가 × 1.06)' : '') + (!isSx && pl.open && pl.atr ? ` (시가 ${fmt(pl.open)} + ${pl.k} × ATR ${fmt(pl.atr)})` : '') : '–', 'up')
       + (K === 'bo' && !isSx && pl.stop ? row('밤사이 손절', `NQ가 16:00 대비 −${(pl.stop * 100).toFixed(1)}%`) : '')
       + row('보유', pos && pos.qty ? `${pos.qty}주 @ ${fmt(pos.entry)}` : '없음')
+      + (K === 'bo' ? (() => {
+          const P = S.paper || {}, A = D.acct2 || {}, live = String(src.mode || '').toUpperCase() === 'LIVE';
+          const pL = D.px && D.px.SOXL && D.px.SOXL.last, pS = D.px && D.px.SOXS && D.px.SOXS.last;
+          const hq = s => live ? ((A.hold || {})[s] || {}).qty || 0 : (s === 'SOXL' ? P.qty || 0 : P.sq || 0);
+          const c0 = live ? A.cash : P.cash; if (c0 == null) return '';
+          const eq = c0 + hq('SOXL') * (pL || 0) + hq('SOXS') * (pS || 0);
+          const pk = Math.max(S.eqPeak || S.peakEq || eq, eq), dd = eq / pk - 1, mdd = Math.min(S.maxDD || 0, dd);
+          const st = live ? null : P.start;
+          return row('자산', `$${Math.round(eq).toLocaleString('en-US')}${st ? ` (시작 대비 ${eq >= st ? '+' : ''}${((eq / st - 1) * 100).toFixed(1)}%)` : ''}`)
+            + row('낙폭', `지금 ${(dd * 100).toFixed(1)}% · 최대 ${(mdd * 100).toFixed(1)}% · 고점 $${Math.round(pk).toLocaleString('en-US')}`, dd < -0.1 ? 'dn' : '');
+        })() : '')
       + (S.n ? row('기록', `${S.n}번 · 승 ${S.win || 0} · ${usd(S.tot)}`) : '')
       + `<div class="note">가격선 (전일보다 위 초록 · 아래 빨강) · 초록 돌파가 · 노랑 진입 · 회색 전일 종가 · 하늘 시가 · 시각은 한국 시각<details><summary>상태 원본</summary><pre>${esc(JSON.stringify(S, null, 1))}</pre></details></div></div>`;
   }
