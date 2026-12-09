@@ -298,7 +298,15 @@ async function main() {
           const c0 = live ? A.cash : P.cash; if (c0 == null) return '';
           if ((hq('SOXL') && !pL) || (hq('SOXS') && !pS)) return row('자산', '시세를 못 받아 계산 보류');
           const eq = c0 + hq('SOXL') * (pL || 0) + hq('SOXS') * (pS || 0);
-          const pk = Math.max(S.eqPeak || S.peakEq || eq, eq), dd = eq / pk - 1, mdd = Math.min(S.maxDD || 0, dd);
+          // 오늘 들고 있는 SOXL은 장중 분봉 고가·저가로 낙폭을 다시 계산 (봇 기록이 없던 구간까지)
+          let pk0 = S.eqPeak || S.peakEq || eq, mdd0 = S.maxDD || 0; const ps = S.pos;
+          if (sym === 'SOXL' && ps && ps.qty && ps.date === day && b1.length && !hq('SOXS')) {
+            const i0 = Math.max(0, b1.findIndex(b => b.high >= ps.entry && b.low <= ps.entry)), c1 = eq - hq('SOXL') * pL;
+            let p2 = Math.max(S.peakEq || 0, c1 + ps.qty * ps.entry);
+            for (const b of b1.slice(i0)) { p2 = Math.max(p2, c1 + ps.qty * b.high); mdd0 = Math.min(mdd0, (c1 + ps.qty * b.low) / p2 - 1); }
+            pk0 = Math.max(pk0, p2);
+          }
+          const pk = Math.max(pk0, eq), dd = eq / pk - 1, mdd = Math.min(mdd0, dd);
           const st = live ? null : P.start;
           return row('자산', `$${Math.round(eq).toLocaleString('en-US')}${st ? ` (시작 대비 ${eq >= st ? '+' : ''}${((eq / st - 1) * 100).toFixed(1)}%)` : ''}`)
             + row('낙폭', `지금 ${(dd * 100).toFixed(1)}% · 최대 ${(mdd * 100).toFixed(1)}% · 고점 $${Math.round(pk).toLocaleString('en-US')}`, dd < -0.1 ? 'dn' : '');
