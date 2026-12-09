@@ -135,10 +135,8 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
   RSI_MODE.kind = String(vars.MANUAL_RSI || 'WILDER').trim().toUpperCase() === 'SMA' ? 'SMA' : 'WILDER';
   const year = Number(clk.et.date.slice(0, 4));
   const parsed = parseRules(vars.MANUAL, year);
-  // 2026-12-09 원장님 결정: 웅덩이·조건 매수 봇은 다시 안 함 — 매수 줄은 있어도 무시 (매도 줄만 동작)
   const errors = parsed.errors;
-  const rules = parsed.rules.filter(r => r.side !== 'BUY');
-  if (rules.length !== parsed.rules.length) errors.push('매수 줄은 쓰지 않기로 해서 무시합니다 (2026-12-09 결정)');
+  const rules = parsed.rules;
 
   let S = {};
   try { S = JSON.parse(vars.MANUAL_STATE || '{}'); } catch { S = {}; }
