@@ -193,7 +193,7 @@ const pxAt = (b1, m) => { if (m == null) return null; const b = b1.find(x => toM
 
 async function main() {
   if (!pin) { location.href = 'dash.html'; return; }
-  const sym = K === 'pit' && (Q.get('s') || '').toUpperCase() === 'SOXS' ? 'SOXS' : 'SOXL';
+  const sym = (K === 'pit' || K === 'bo') && (Q.get('s') || '').toUpperCase() === 'SOXS' ? 'SOXS' : 'SOXL';
   const [D, H] = await Promise.all([getJ('/api/dash?full=1&chart=1', { 'x-pin': pin }), getJ(`/api/history?symbol=${sym}&interval=1m`)]);
   if (K === 'race' || K === 'feed') { $('#day').style.display = 'none'; extra(D); return; }
   const days = [...new Set(H.bars.map(b => b.date))];
@@ -266,26 +266,30 @@ async function main() {
 
   // ── 🚀 계좌2 돌파 / 🌙 밤 돌파 ──
   if (K === 'bo' || K === 'night') {
-    const src = K === 'bo' ? (D.bo || {}) : (D.night || {}), S = src.state || {}, pl = S.plan || {};
-    let lv = pl.level ?? null;
+    const src = K === 'bo' ? (D.bo || {}) : (D.night || {}), S = src.state || {};
+    const isSx = K === 'bo' && sym === 'SOXS', SX = S.sx || {};
+    const pl = isSx ? { ...(SX.plan || {}) } : (S.plan || {});
+    if (isSx && pl.active && pl.level == null && op && (!pl.date || pl.date === day)) pl.level = op * 1.06;
+    let lv = isSx && !pl.active ? null : (pl.level ?? null);
     if (K === 'night' && lv == null && S.planMsg) { const m = String(S.planMsg).match(/돌파가\s*=?\s*([\d.]+)/); if (m) lv = +m[1]; }
     const lines = [...base];
     const sameDay = !pl.date || pl.date === day;
     if (lv && sameDay) lines.push({ y: lv, c: '#22c55e', lab: '돌파가 ' + fmt(lv), w: 1.6 });
     // 손절은 SOXL 가격이 아니라 밤사이 NQ 하락폭(16:00 대비)이라 선 대신 글로 표시
-    const marks = [], pos = S.pos;
+    const marks = [], pos = isSx ? (SX.pos && { ...SX.pos, entry: SX.pos.entry || (SX.pos.cost && SX.pos.qty ? SX.pos.cost / SX.pos.qty : null) }) : S.pos;
     if (pos && pos.entry && (!pos.date || pos.date === day)) {
       const bi = b1.find(b => b.high >= pos.entry && b.low <= pos.entry);
       marks.push({ kind: 'in', side: 1, x: bi ? toMin(bi.etTime) : 945, y: pos.entry, lab: (pos.qty || '') + '주' });
       lines.push({ y: pos.entry, c: '#facc15', lab: '진입 ' + fmt(pos.entry), left: 1 });
     }
     const modeTxt = pl.mode === 'atk' ? '공격' : pl.mode === 'def' ? '방어' : pl.mode === 'skip' ? '' : (pl.mode || '');
+    const segB = K === 'bo' ? `<div class="seg" style="margin:0 0 8px">${['SOXL', 'SOXS'].map(s => `<a href="?k=bo&s=${s}" class="${s === sym ? 'on' : ''}">${s}</a>`).join('')}</div>` : '';
     const stt = pl.status === 'skip' ? '오늘 안 함' : pl.status === 'wait' ? '돌파 대기' : pl.status === 'done' ? '끝' : (pl.status || '');
-    html += `<div class="chartbox">${head(K === 'bo' ? '🚀' : '🌙', K === 'bo' ? '계좌2 돌파' : '밤 돌파', esc(String(src.mode || '').toUpperCase()))}${pxHead}`
+    html += `<div class="chartbox">${head(K === 'bo' ? '🚀' : '🌙', K === 'bo' ? '계좌2 돌파' : '밤 돌파', esc(String(src.mode || '').toUpperCase()))}${segB}${pxHead}`
       + (b1.length ? chart({ path, x0: 570, x1: 960, xt: XT, lines, marks, cur, area: true, col: tone }) : '')
-      + (K === 'night' ? row('오늘 판단', esc(S.planMsg || '–')) : row('오늘 판단', esc(`${pl.date || '–'} · ${stt}${modeTxt ? ' · ' + modeTxt : ''}${pl.why ? ' (' + pl.why + ')' : ''}`)))
-      + row('돌파가', lv && sameDay ? fmt(lv) + (pl.open && pl.atr ? ` (시가 ${fmt(pl.open)} + ${pl.k} × ATR ${fmt(pl.atr)})` : '') : '–', 'up')
-      + (K === 'bo' && pl.stop ? row('밤사이 손절', `NQ가 16:00 대비 −${(pl.stop * 100).toFixed(1)}%`) : '')
+      + (K === 'night' ? row('오늘 판단', esc(S.planMsg || '–')) : isSx ? row('오늘 판단', esc(`${pl.date || '–'} · ${pl.active ? (stt || '돌파 대기') + ' · 전일 SOXL ' + ((pl.prevret || 0) * 100).toFixed(1) + '%' : '오늘 안 함' + (pl.why ? ' (' + pl.why + ')' : '')}`)) : row('오늘 판단', esc(`${pl.date || '–'} · ${stt}${modeTxt ? ' · ' + modeTxt : ''}${pl.why ? ' (' + pl.why + ')' : ''}`)))
+      + row('돌파가', lv && sameDay ? fmt(lv) + (isSx ? ' (시가 × 1.06)' : '') + (!isSx && pl.open && pl.atr ? ` (시가 ${fmt(pl.open)} + ${pl.k} × ATR ${fmt(pl.atr)})` : '') : '–', 'up')
+      + (K === 'bo' && !isSx && pl.stop ? row('밤사이 손절', `NQ가 16:00 대비 −${(pl.stop * 100).toFixed(1)}%`) : '')
       + row('보유', pos && pos.qty ? `${pos.qty}주 @ ${fmt(pos.entry)}` : '없음')
       + (S.n ? row('기록', `${S.n}번 · 승 ${S.win || 0} · ${usd(S.tot)}`) : '')
       + `<div class="note">가격선 (전일보다 위 초록 · 아래 빨강) · 초록 돌파가 · 노랑 진입 · 회색 전일 종가 · 하늘 시가 · 시각은 한국 시각<details><summary>상태 원본</summary><pre>${esc(JSON.stringify(S, null, 1))}</pre></details></div></div>`;
