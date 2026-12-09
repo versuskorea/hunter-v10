@@ -349,6 +349,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
     const lossesToday = (() => { const g = {}; for (const t of S.trades || []) { if (t.d !== clk.tradeDate || t.pnl == null) continue; const k = t.sym + '|' + t.ref; g[k] = (g[k] || 0) + t.pnl; } return Object.values(g).filter(v => v < 0).length; })();
     const haltBuy = maxLoss > 0 && lossesToday >= maxLoss;
     if (haltBuy && S.halt !== clk.tradeDate) { S.halt = clk.tradeDate; say.push(`🛑 오늘 웅덩이 손실 ${lossesToday}번 → 오늘(${clk.tradeDate} 거래일)은 새 매수 중지\n   들고 있는 건 그대로 손절·익절 관리, 내일 한국 10시에 다시 시작`); }
+    if (!haltBuy && S.halt === clk.tradeDate) S.halt = null;   // 한도를 올리면 그날도 다시 매수
     for (const r of rules) {
       const st = S.rules[r.key] ??= r.side === 'SELL'
         ? { st: 'hold', bought: r.qty, sold: 0, rule: r }
