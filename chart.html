@@ -309,7 +309,7 @@ async function main() {
           const pk = Math.max(pk0, eq), dd = eq / pk - 1, mdd = Math.min(mdd0, dd);
           const st = live ? null : P.start;
           return row('자산', `$${Math.round(eq).toLocaleString('en-US')}${st ? ` (시작 대비 ${eq >= st ? '+' : ''}${((eq / st - 1) * 100).toFixed(1)}%)` : ''}`)
-            + row('낙폭', `지금 ${(dd * 100).toFixed(1)}% · 최대 ${(mdd * 100).toFixed(1)}% · 고점 $${Math.round(pk).toLocaleString('en-US')}`, dd < -0.1 ? 'dn' : '');
+            + row('낙폭', `지금 ${(dd * 100).toFixed(1)}% · <span class="dn" style="font-weight:700">최대 ${(mdd * 100).toFixed(1)}%</span> · 고점 $${Math.round(pk).toLocaleString('en-US')}`);
         })() : '')
       + (S.n ? row('기록', `${S.n}번 · 승 ${S.win || 0} · ${usd(S.tot)}`) : '')
       + `<div class="note">가격선 (전일보다 위 초록 · 아래 빨강) · 초록 돌파가 · 노랑 진입 · 회색 전일 종가 · 하늘 시가 · 시각은 한국 시각<details><summary>상태 원본</summary><pre>${esc(JSON.stringify(S, null, 1))}</pre></details></div></div>`;
