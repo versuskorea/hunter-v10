@@ -95,7 +95,7 @@
     BUSY = false;
   }
   function build() {
-    const s = q('#nSym').value, tf = q('#nTf').value, n = Math.max(1, +q('#nQty').value || 1000), r = +q('#nRisk').value || 0, h = +q('#nHalf').value, pk = +q('#nPeak').value || 71, pt = Math.min(50, Math.max(5, +q('#nPit').value || 25));
+    const s = q('#nSym').value, tf = q('#nTf').value, n = Math.max(1, +q('#nQty').value || 1000), r = +q('#nRisk').value || 0, h = +q('#nHalf').value, pk = +q('#nPeak').value || 75, pt = Math.min(50, Math.max(5, +q('#nPit').value || 25));
     let l = `${s} BUY ${n} PIT${tf}<${pt} PEAK${tf}>${pk} SL=LOW`;
     if (h > 0) l += ` HALF=R${h}${OPT.BE ? 'BE' : ''}`;
     if (OPT.EOD) l += ' EOD'; if (OPT.RTH) l += ' RTH';
@@ -139,12 +139,12 @@
     root.innerHTML = `<div class="lines"></div>
 <div class="nb"><div class="h">새 웅덩이 줄 추가</div><div class="g">
 <div><label>종목</label>${sel('nSym', '<option>SOXL</option><option>SOXS</option>')}</div>
-<div><label>봉</label>${sel('nTf', '<option value="3M">3분봉</option><option value="1M">1분봉</option><option value="5M">5분봉</option>')}</div>
+<div><label>봉</label>${sel('nTf', '<option value="1M">1분봉</option><option value="3M">3분봉</option><option value="5M">5분봉</option>')}</div>
 <div><label>최대 수량</label>${inp('nQty', 1000)}</div>
 <div><label>RISK ($)</label>${inp('nRisk', 700)}</div>
 <div><label>절반 익절 (R)</label><input id="nHalf" type="number" inputmode="decimal" step="0.1" value="0.5"></div>
 <div><label>웅덩이 RSI (이 아래)</label>${inp('nPit', 25)}</div>
-<div><label>봉우리 RSI (이 위)</label>${inp('nPeak', 71)}</div>
+<div><label>봉우리 RSI (이 위)</label>${inp('nPeak', 75)}</div>
 </div><div class="ob" id="nOpts"></div><div class="pv" id="nPrev"></div><button class="btn" id="nAdd">＋ 이 줄 추가 (바로 저장)</button><button class="ecx" id="nCx" style="display:none">고치기 취소</button></div>
 <div class="nb"><div class="h">갖고 있는 주식 매도 줄 (익절·손절) · 스나이퍼 물량 말고 따로 산 것만 · %는 평균단가 기준</div><div class="g">
 <div><label>종목</label>${sel('sSym', '<option>SOXL</option><option>SOXS</option>')}</div>
