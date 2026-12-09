@@ -109,12 +109,12 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:11px;color:var(--dim)}
       <div class="sub">새 웅덩이 줄 추가</div>
       <div class="g">
         <div><label>종목</label><select id="nSym"><option>SOXL</option><option>SOXS</option></select></div>
-        <div><label>봉</label><select id="nTf"><option value="3M">3분봉</option><option value="1M">1분봉</option><option value="5M">5분봉</option></select></div>
+        <div><label>봉</label><select id="nTf"><option value="1M">1분봉</option><option value="3M">3분봉</option><option value="5M">5분봉</option></select></div>
         <div><label>최대 수량</label><input id="nQty" type="number" inputmode="numeric" value="1000"></div>
         <div><label>RISK ($)</label><input id="nRisk" type="number" inputmode="numeric" value="700"></div>
         <div><label>절반 익절 (R)</label><input id="nHalf" type="number" inputmode="decimal" step="0.1" value="0.5"></div>
         <div><label>웅덩이 RSI (이 아래)</label><input id="nPit" type="number" inputmode="numeric" value="25"></div>
-        <div><label>봉우리 RSI (이 위)</label><input id="nPeak" type="number" inputmode="numeric" value="71"></div>
+        <div><label>봉우리 RSI (이 위)</label><input id="nPeak" type="number" inputmode="numeric" value="75"></div>
       </div>
       <div class="ob" id="nOpts"></div>
       <div id="nPrev"></div>
@@ -368,7 +368,7 @@ async function pitSave(msg) {
 function pitTog(i) { const l = LINES[i]; LINES[i] = l.startsWith('#') ? l.replace(/^#\s*/, '') : '# ' + l; pitSave(LINES[i].startsWith('#') ? '끔' : '켬'); }
 function pitDel(i) { if (!confirm('이 줄을 지울까요?\n' + LINES[i])) return; LINES.splice(i, 1); pitSave('지움'); }
 function build() {
-  const s = $('#nSym').value, tf = $('#nTf').value, q = Math.max(1, +$('#nQty').value || 1000), r = +$('#nRisk').value || 0, h = +$('#nHalf').value, pk = +$('#nPeak').value || 71, pt = Math.min(50, Math.max(5, +$('#nPit').value || 25));
+  const s = $('#nSym').value, tf = $('#nTf').value, q = Math.max(1, +$('#nQty').value || 1000), r = +$('#nRisk').value || 0, h = +$('#nHalf').value, pk = +$('#nPeak').value || 75, pt = Math.min(50, Math.max(5, +$('#nPit').value || 25));
   let l = `${s} BUY ${q} PIT${tf}<${pt} PEAK${tf}>${pk} SL=LOW`;
   if (h > 0) l += ` HALF=R${h}${OPT.BE ? 'BE' : ''}`;
   if (OPT.EOD) l += ' EOD'; if (OPT.RTH) l += ' RTH';
