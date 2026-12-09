@@ -105,6 +105,11 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:11px;color:var(--dim)}
   <div class="card" id="feedCard" style="margin-bottom:12px"></div>
   <div class="grid" id="grid"></div>
   <div id="pitTools" style="display:none">
+    <div class="nb" style="margin-bottom:12px">
+      <div class="sub">🛑 하루 손실 한도 · 손실로 끝난 매매가 이 횟수가 되면 그날(한국 10시~다음날 10시) 새 매수 중지</div>
+      <select id="mlSel" onchange="setMaxLoss(this.value)" style="width:100%;margin-top:6px"></select>
+      <div id="mlMsg" class="sub"></div>
+    </div>
     <div class="nb">
       <div class="sub">새 웅덩이 줄 추가</div>
       <div class="g">
@@ -441,9 +446,18 @@ async function loadRatios() {
     const [a, b] = await Promise.all([fetch('/api/settings', h).then(r => r.json()), fetch('/api/mnqset', h).then(r => r.json()).catch(() => ({}))]);
     if (!a.ok) throw new Error(a.error || '설정 읽기 실패');
     RV = { ...(a.vars || {}), ...((b && b.vars) || {}) }; RV._mnqErr = b && !b.ok ? (b.error || 'MNQ 설정 읽기 실패') : '';
-    drawRatios();
+    drawRatios(); mlFill();
   }
   catch (e) { const el = $('#ratioCard'); if (el) el.innerHTML = `<h2>⚖️ 비중 조절</h2><div class="err">${esc(e.message || e)}</div>`; }
+}
+function mlFill() { const s = $('#mlSel'); if (!s) return; if (!s.options.length) s.innerHTML = [...Array(11).keys()].map(n => `<option value="${n}">${n === 0 ? '한도 없음' : n + '번'}</option>`).join(''); if (RV) s.value = String(RV.MANUAL_MAX_LOSS == null || RV.MANUAL_MAX_LOSS === '' ? 2 : RV.MANUAL_MAX_LOSS); }
+async function setMaxLoss(v) {
+  const m = $('#mlMsg'); m.textContent = '저장 중…';
+  try {
+    const r = await fetch('/api/settings', { method: 'POST', headers: { 'x-pin': window.__pin || getPin(), 'content-type': 'application/json' }, body: JSON.stringify({ set: { MANUAL_MAX_LOSS: v } }) });
+    const j = await r.json(); if (!r.ok || !j.ok) throw new Error(j.error || r.status);
+    if (RV) RV.MANUAL_MAX_LOSS = v; m.textContent = '저장됨 · ' + (v === '0' ? '한도 없음' : v + '번') + ' · 봇 다음 실행(1분 안)부터 적용';
+  } catch (e) { m.textContent = '저장 실패: ' + (e.message || e); mlFill(); }
 }
 async function setRatio(k, v) {
   const old = RV[k]; RV[k] = v; drawRatios(); rmsg('저장 중…');
@@ -454,6 +468,7 @@ async function setRatio(k, v) {
   } catch (e) { RV[k] = old; drawRatios(); rmsg('저장 실패: ' + (e.message || e), 1); }
 }
 
+mlFill();
 load();
 setInterval(load, 60000);
 // 카드 아무 데나 누르면 그 카드의 차트(보드)로 이동 — 링크·버튼·펼치기는 원래대로
