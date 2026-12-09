@@ -21,6 +21,8 @@ const ALLOW = {
   BO_VOLT: v => { const x = Number(v); if (!(x >= 0 && x <= 0.3)) throw new Error('BO_VOLT 는 0~0.3'); return String(x); },
   BO_SOXS_W: v => { const x = Number(v); if (!(x >= 0 && x <= 1)) throw new Error('0~1'); return String(x); },
   WAVE_KEEP: v => (String(v) === '0' ? '0' : '1'),
+  // 웅덩이 하루 손실 한도 (손실로 끝난 매매 횟수, 0 = 한도 없음)
+  MANUAL_MAX_LOSS: v => { const x = Math.trunc(Number(v)); if (!(x >= 0 && x <= 20)) throw new Error('MANUAL_MAX_LOSS 는 0~20'); return String(x); },
   // 웅덩이 손절폭 최소 (0 = 규칙 끔). 변수를 지우면 기본 1% 로 돌아가므로 끌 때는 0 으로 저장
   MANUAL_MIN_STOPW: v => { const x = Number(v); if (!(x >= 0 && x <= 0.05)) throw new Error('MANUAL_MIN_STOPW 는 0~0.05'); return String(x); },
   // GitHub 변수는 빈 값을 못 받는다 → 줄이 하나도 없으면 '#'(주석, 봇은 무시)로 저장
