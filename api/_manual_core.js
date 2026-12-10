@@ -288,7 +288,7 @@ export function decide(r, st, ctx) {
     const sl = st.slPx ?? (r.sl && r.sl.k === 'abs' ? r.sl.v : null);
     if (tp && px >= tp) return { act: 'SELL', qty: held, kind: 'LIMIT', px: tick(px * (1 - slip)), why: `익절 ${px} ≥ ${tp}` };
     if (r.half && st.halfPx && !st.halfDone && px >= st.halfPx) return { act: 'SELL', qty: held >= 2 ? Math.floor(held / 2) : held, kind: 'LIMIT', px: tick(px * (1 - slip)), why: `절반 매도 +${r.half}R ${px} ≥ ${st.halfPx}`, half: true };
-    if (sl && px <= sl) return { act: 'SELL', qty: held, kind: 'LIMIT', px: tick(Math.min(px, sl) * (1 - tight)), why: `손절 ${px} ≤ ${sl}` };
+    if (sl && px <= sl) return { act: 'SELL', qty: held, kind: 'LIMIT', px: tick(Math.min(px, sl) * (1 - tight)), why: `${st.halfDone && st.avg && sl >= st.avg ? '본전익절' : '손절'} ${px} ≤ ${sl}` };
     const pk = Math.max(st.peak || px, px);
     const tr = trailStop(r, pk);
     if (tr && px <= tr) return { act: 'SELL', qty: held, kind: 'LIMIT', px: tick(Math.min(px, tr) * (1 - tight)), why: `트레일링 ${px} ≤ ${tr} (고점 ${pk})` };
