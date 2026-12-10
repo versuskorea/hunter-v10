@@ -472,9 +472,9 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
         const lim = tick(Math.min(p, sl) * (1 - stopTight));
         try {
           const res = await broker.order('SELL', r.sym, qty, 'LIMIT', lim);
-          st.ord = { side: 'SELL', qty, kind: 'LIMIT', px: lim, why: `손절 ${p} ≤ ${sl} (${fastSec}초 확인)`, at: Date.now(), base: h ? h.qty : 0, counted: 0, want: (st.bought || 0) + qty, sigId: null, no: res.no, cls: res.cls, date: null };
-          st.exiting = '손절'; st.st = 'selling';
-          say.push(`📤 ${r.sym} 매도 ${qty}주 지정가 ${fmt(lim)}  현재 ${fmt(p)} · 손절 ${p} ≤ ${sl} (${fastSec}초 확인) · ${clk.session} · #${res.no}`);
+          st.ord = { side: 'SELL', qty, kind: 'LIMIT', px: lim, why: `${st.halfDone && st.avg && sl >= st.avg ? '본전익절' : '손절'} ${p} ≤ ${sl} (${fastSec}초 확인)`, at: Date.now(), base: h ? h.qty : 0, counted: 0, want: (st.bought || 0) + qty, sigId: null, no: res.no, cls: res.cls, date: null };
+          st.exiting = st.halfDone && st.avg && sl >= st.avg ? '본전익절' : '손절'; st.st = 'selling';
+          say.push(`📤 ${r.sym} 매도 ${qty}주 지정가 ${fmt(lim)}  현재 ${fmt(p)} · ${st.exiting} ${p} ≤ ${sl} (${fastSec}초 확인) · ${clk.session} · #${res.no}`);
           await saveVar('MANUAL_STATE', JSON.stringify(S));
         } catch (e) { say.push(`❌ ${r.sym} 손절 주문 실패 ${e.message}`); }
       }
