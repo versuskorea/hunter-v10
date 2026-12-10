@@ -266,6 +266,19 @@ async function main() {
 
   // ── 🚀 계좌2 돌파 / 🌙 밤 돌파 ──
   if (K === 'bo' || K === 'night') {
+    // 계좌2 돌파: 24시간 차트 (ET 04:00 프리 → 정규 → 애프터 → 다음 날 04:00 주간거래까지). 야후 프리·애프터 + 메리츠 주간거래 봉
+    let P24 = [], cur24 = null;
+    if (K === 'bo') {
+      const [HX, MZ] = await Promise.all([getJ(`/api/history?symbol=${sym}&interval=1m&ext=1`).catch(() => ({ bars: [] })), getJ(`/api/mzbars?s=${sym}`, { 'x-pin': pin }).catch(() => ({ bars: [] }))]);
+      const nextCal = new Date(Date.parse(day + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
+      const pos24 = (d, m) => d === day && m >= 240 ? m - 240 : d === nextCal && m < 240 ? m + 1200 : null;
+      const mp = new Map();
+      for (const b of HX.bars || []) { const x = pos24(b.date, toMin(b.etTime)); if (x != null && b.close > 0) mp.set(x, b.close); }
+      const fET = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+      for (const b of MZ.bars || []) { const q = Object.fromEntries(fET.formatToParts(new Date(b.ts * 1000)).map(o => [o.type, o.value])); const x = pos24(`${q.year}-${q.month}-${q.day}`, (+q.hour % 24) * 60 + +q.minute); if (x != null && b.close > 0 && !mp.has(x)) mp.set(x, b.close); }
+      P24 = [...mp.entries()].sort((p, q) => p[0] - q[0]);
+      if (P24.length) { const l = P24[P24.length - 1]; cur24 = { x: l[0], y: l[1], live: isToday }; }
+    }
     const src = K === 'bo' ? (D.bo || {}) : (D.night || {}), S = src.state || {};
     const isSx = K === 'bo' && sym === 'SOXS', SX = S.sx || {};
     const pl = isSx ? { ...(SX.plan || {}) } : (S.plan || {});
@@ -286,7 +299,7 @@ async function main() {
     const segB = K === 'bo' ? `<div class="seg" style="margin:0 0 8px">${['SOXL', 'SOXS'].map(s => `<a href="?k=bo&s=${s}" class="${s === sym ? 'on' : ''}">${s}</a>`).join('')}</div>` : '';
     const stt = pl.status === 'skip' ? '오늘 안 함' : pl.status === 'wait' ? '돌파 대기' : pl.status === 'done' ? '끝' : (pl.status || '');
     html += `<div class="chartbox">${head(K === 'bo' ? '🚀' : '🌙', K === 'bo' ? '계좌2 돌파' : '밤 돌파', esc(String(src.mode || '').toUpperCase()))}${segB}${pxHead}`
-      + (b1.length ? chart({ path, x0: 570, x1: 960, xt: XT, lines, marks, cur, area: true, col: tone }) : '')
+      + (P24.length ? chart({ path: P24, x0: 0, x1: 1440, xt: [[0, 240], [330, 570], [720, 960], [960, 1200], [1440, 240]].map(([x, m]) => [x, kst(m)]), lines, marks: marks.map(m => ({ ...m, x: m.x - 240 })), cur: cur24, area: true, col: tone }) : b1.length ? chart({ path, x0: 570, x1: 960, xt: XT, lines, marks, cur, area: true, col: tone }) : '')
       + (K === 'night' ? row('오늘 판단', esc(S.planMsg || '–')) : isSx ? row('오늘 판단', esc(`${pl.date || '–'} · ${pl.active ? (stt || '돌파 대기') + ' · 전일 SOXL ' + ((pl.prevret || 0) * 100).toFixed(1) + '%' : '오늘 안 함' + (pl.why ? ' (' + pl.why + ')' : '')}`)) : row('오늘 판단', esc(`${pl.date || '–'} · ${stt}${modeTxt ? ' · ' + modeTxt : ''}${pl.why ? ' (' + pl.why + ')' : ''}`)))
       + row('돌파가', lv && sameDay ? fmt(lv) + (isSx ? ' (시가 × 1.06)' : '') + (!isSx && pl.open && pl.atr ? ` (시가 ${fmt(pl.open)} + ${pl.k} × ATR ${fmt(pl.atr)})` : '') : '–', 'up')
       + (K === 'bo' && !isSx && pl.stop ? row('밤사이 손절', `NQ가 16:00 대비 −${(pl.stop * 100).toFixed(1)}%`) : '')
