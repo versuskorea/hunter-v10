@@ -341,7 +341,7 @@ function pitHist(mn, j) {
   const T = ((mn.raw && mn.raw.trades) || []).slice(-5).reverse(); if (!T.length) return '';
   const fx = j.fx || 1400;
   return `<div class="sub" style="margin-top:10px">최근 손 주문 체결</div>` + T.map(x => {
-    const tg = /익절|TP|봉우리|PEAK/i.test(x.why) ? '🎯 익절' : /손절|SL|STOP/i.test(x.why) ? '🛑 손절' : '매도';
+    const tg = /^절반/.test(x.why) ? '🎯 절반 익절' : /익절|TP|봉우리|PEAK/i.test(x.why) ? '🎯 익절' : /손절|SL|STOP/i.test(x.why) ? (x.pnl != null && x.pnl >= 0 ? '🎯 본전 익절' : '🛑 손절') : '매도';
     const d = new Date(x.t + 9 * 3600e3), tm = `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
     const pl = x.pnl == null ? '' : `<b style="color:var(${x.pnl >= 0 ? '--up' : '--dn'})">${x.pnl >= 0 ? '+' : '−'}$${Math.round(Math.abs(x.pnl)).toLocaleString()} (${x.pnl >= 0 ? '+' : '−'}${Math.round(Math.abs(x.pnl * fx) / 1e4).toLocaleString()}만)</b>`;
     return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:3px 0"><span>${tm} · ${tg} · ${esc(x.sym)} ${Number(x.qty).toLocaleString()}주 @${Number(x.px).toFixed(2)}</span>${pl}</div>`;
@@ -356,7 +356,7 @@ function pitLines() {
     const off = l.startsWith('#'), t = off ? l.replace(/^#\s*/, '') : l, st = PIT_R[l] || {};
     const held = (st.bought || 0) - (st.sold || 0);
     const s = off ? '<span class="k">꺼짐</span>' : st.st === 'hold' ? `<span class="up">보유 ${f0(held)}주</span>` : st.st === 'done' ? '<span class="k">끝</span>' : `<span class="k">${esc(st.st || '대기')}</span>`;
-    const det = st.st === 'hold' ? `<div class="sub">평단 ${f2(st.avg)} · 손절 ${f2(st.slPx)}${st.halfPx && !st.halfDone ? ' · 절반 ' + f2(st.halfPx) : ''}${st.tpPx ? ' · 익절 ' + f2(st.tpPx) : ''}</div>` : '';
+    const det = st.st === 'hold' ? `<div class="sub">평단 ${f2(st.avg)} · ${st.halfDone ? '본전 익절선' : '손절'} ${f2(st.slPx)}${st.halfPx && !st.halfDone ? ' · 절반 ' + f2(st.halfPx) : ''}${st.tpPx ? ' · 익절 ' + f2(st.tpPx) : ''}</div>` : '';
     return `<div class="pl ${off ? 'off' : ''}"><button class="sw ${off ? '' : 'on'}" onclick="pitTog(${i})" aria-label="켜기/끄기"></button><div class="t">${esc(t)}${det}</div><span class="pst">${s}</span><button class="xb" onclick="pitDel(${i})" aria-label="지우기">✕</button></div>`;
   }).join('') : '<div class="k" style="font-size:13px">등록된 줄 없음</div>';
 }
