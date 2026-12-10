@@ -344,7 +344,7 @@ function pitHist(mn, j) {
     const tg = /^절반/.test(x.why) ? '🎯 절반 익절' : /익절|TP|봉우리|PEAK/i.test(x.why) ? '🎯 익절' : /손절|SL|STOP/i.test(x.why) ? (x.pnl != null && x.pnl >= 0 ? '🎯 본전 익절' : '🛑 손절') : '매도';
     const d = new Date(x.t + 9 * 3600e3), tm = `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
     const pl = x.pnl == null ? '' : `<b style="color:var(${x.pnl >= 0 ? '--up' : '--dn'})">${x.pnl >= 0 ? '+' : '−'}$${Math.round(Math.abs(x.pnl)).toLocaleString()} (${x.pnl >= 0 ? '+' : '−'}${Math.round(Math.abs(x.pnl * fx) / 1e4).toLocaleString()}만)</b>`;
-    return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:3px 0"><span>${tm} · ${tg} · ${esc(x.sym)} ${Number(x.qty).toLocaleString()}주 @${Number(x.px).toFixed(2)}</span>${pl}</div>`;
+    return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:3px 0"><span>${tm} · ${/익절/.test(tg) ? `<b style="color:var(--up)">${tg}</b>` : tg} · ${esc(x.sym)} ${Number(x.qty).toLocaleString()}주 @${Number(x.px).toFixed(2)}</span>${pl}</div>`;
   }).join('');
 }
 // ── 웅덩이 조작 ──
