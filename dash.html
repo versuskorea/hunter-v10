@@ -360,7 +360,7 @@ function pitLines() {
     const held = (st.bought || 0) - (st.sold || 0);
     const s = off ? '<span class="k">꺼짐</span>' : st.st === 'hold' ? `<span class="up">보유 ${f0(held)}주</span>` : st.st === 'done' ? '<span class="k">끝</span>' : `<span class="k">${esc(st.st || '대기')}</span>`;
     const det = st.st === 'hold' ? `<div class="sub">평단 ${f2(st.avg)} · ${st.halfDone ? '본전 익절선' : '손절'} ${f2(st.slPx)}${st.halfPx && !st.halfDone ? ' · 절반 ' + f2(st.halfPx) : ''}${st.tpPx ? ' · 익절 ' + f2(st.tpPx) : ''}</div>` : '';
-    return `<div class="pl ${off ? 'off' : ''}"><button class="sw ${off ? '' : 'on'}" onclick="pitTog(${i})" aria-label="켜기/끄기"></button><div class="t">${esc(t)}${det}</div><span class="pst">${s}</span><button class="xb" onclick="pitDel(${i})" aria-label="지우기">✕</button></div>`;
+    return `<div class="pl ${off ? 'off' : ''}"><button class="sw ${off ? '' : 'on'}" onclick="pitTog(${i})" aria-label="켜기/끄기"></button><div class="t">${esc(t)}${det}</div><span class="pst">${s}</span>${st.st === 'hold' || st.st === 'selling' ? `<button class="xb" style="background:#1b2440;color:#9fb7ff" onclick="pitLv(${i})" aria-label="손절·익절 고치기">✎</button>` : ''}<button class="xb" onclick="pitDel(${i})" aria-label="지우기">✕</button></div>`;
   }).join('') : '<div class="k" style="font-size:13px">등록된 줄 없음</div>';
 }
 function pmsg(t, err) { const m = $('#pmsg'); if (m) { m.textContent = t; m.className = err ? 'err' : 'ok'; } }
@@ -374,6 +374,22 @@ async function pitSave(msg) {
   PIT_BUSY = false;
 }
 function pitTog(i) { const l = LINES[i]; LINES[i] = l.startsWith('#') ? l.replace(/^#\s*/, '') : '# ' + l; pitSave(LINES[i].startsWith('#') ? '끔' : '켬'); }
+// ✏️ 보유 중인 줄: 손절·익절만 바꾼다 (봇이 보유 상태를 새 줄로 옮김)
+function lvLine(t) {
+const cur = re => { const m = t.match(re); return m ? m[1] : ''; };
+const sl = prompt('손절 (가격 또는 -% · LOW) — 비우면 그대로', cur(/\bSL=(\S+)/i)); if (sl === null) return null;
+const tp = prompt('익절 (가격 또는 +%) — 비우면 그대로, 0 이면 없앰', cur(/\bTP=(\S+)/i)); if (tp === null) return null;
+let n = t;
+if (sl.trim()) { const v = /^low$/i.test(sl.trim()) ? 'LOW' : xLv(sl, -1); if (!v) { alert('손절 값을 모르겠어요'); return null; } n = /\bSL=\S+/i.test(n) ? n.replace(/\bSL=\S+/i, 'SL=' + v) : n + ' SL=' + v; }
+if (tp.trim() === '0') n = n.replace(/\s+TP=\S+/i, '');
+else if (tp.trim()) { const v = xLv(tp, 1); if (!v) { alert('익절 값을 모르겠어요'); return null; } n = /\bTP=\S+/i.test(n) ? n.replace(/\bTP=\S+/i, 'TP=' + v) : n + ' TP=' + v; }
+return n === t ? null : n;
+}
+function pitLv(i) {
+  const l = LINES[i], t = l.replace(/^#\s*/, ''); const n = lvLine(t); if (!n) return;
+  if (LINES.some((x, k) => k !== i && x.replace(/^#\s*/, '') === n)) { pmsg('같은 줄이 이미 있어요', 1); return; }
+  LINES[i] = (l.startsWith('#') ? '# ' : '') + n; pitSave('손절·익절 고침 (보유 그대로)');
+}
 function pitDel(i) { if (!confirm('이 줄을 지울까요?\n' + LINES[i])) return; LINES.splice(i, 1); pitSave('지움'); }
 function build() {
   const s = $('#nSym').value, tf = $('#nTf').value, q = Math.max(1, +$('#nQty').value || 1000), r = +$('#nRisk').value || 0, h = +$('#nHalf').value, pk = +$('#nPeak').value || 75, pt = Math.min(50, Math.max(5, +$('#nPit').value || 25));
