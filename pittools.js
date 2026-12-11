@@ -89,7 +89,9 @@
   // ✏️ 보유 중인 줄: 손절·익절만 바꾼다 (봇이 보유 상태를 새 줄로 옮김)
   function lvLine(t) {
     const cur = re => { const m = t.match(re); return m ? m[1] : ''; };
-    const sl = prompt('손절 (가격 또는 -% · LOW) — 비우면 그대로', cur(/\bSL=(\S+)/i)); if (sl === null) return null;
+    const sl = prompt('손절 (가격 또는 -% · LOW) — 비우면 그대로 · ±0.1 처럼 쓰면 평단 위아래 같은 %로 익절·손절', cur(/\bSL=(\S+)/i)); if (sl === null) return null;
+    const bm = sl.trim().match(/^(?:±|\+-|\+\/-)\s*([\d.]+)%?$/);   // ±0.1 → 위아래 같은 %
+    if (bm && +bm[1] > 0) { let n = t.replace(/\s+(SL|TP)=\S+/gi, ''); return n + ` TP=+${+bm[1]}% SL=-${+bm[1]}%`; }
     const tp = prompt('익절 (가격 또는 +%) — 비우면 그대로, 0 이면 없앰', cur(/\bTP=(\S+)/i)); if (tp === null) return null;
     let n = t;
     if (sl.trim()) { const v = /^low$/i.test(sl.trim()) ? 'LOW' : xLv(sl, -1); if (!v) { alert('손절 값을 모르겠어요'); return null; } n = /\bSL=\S+/i.test(n) ? n.replace(/\bSL=\S+/i, 'SL=' + v) : n + ' SL=' + v; }
@@ -144,7 +146,8 @@
   }
   function sBuild() {
     const s = q('#sSym').value, n = Math.max(1, Math.trunc(+q('#sQty').value || 1));
-    const tp = xLv(q('#sTp').value, 1), sl = xLv(q('#sSl').value, -1);
+    let tp = xLv(q('#sTp').value, 1), sl = xLv(q('#sSl').value, -1);
+    const both = Math.abs(parseFloat(q('#sBoth').value)); if (both > 0) { tp = '+' + both + '%'; sl = '-' + both + '%'; }   // 평단 위아래 같은 %
     if (!tp && !sl && !SOPT.EOD && !SOPT.PK) return '';
     let l = `${s} SELL ${n}`;
     if (tp) l += ' TP=' + tp; if (SOPT.PK) l += ` PEAK${q('#nTf').value}>${+q('#nPeak').value || 75}`; if (sl) l += ' SL=' + sl; if (SOPT.EOD) l += ' EOD';
@@ -184,10 +187,11 @@
 <div><label>수량</label>${inp('sQty', 500)}</div>
 <div><label>익절 (가격 또는 +%)</label><input id="sTp" type="text" placeholder="예: 36 또는 +5%"></div>
 <div><label>손절 (가격 또는 −%)</label><input id="sSl" type="text" placeholder="예: 30 또는 -3%"></div>
+<div><label>위아래 같은 % (넣으면 익절·손절 대신)</label><input id="sBoth" type="number" inputmode="decimal" step="0.01" placeholder="예: 0.1"></div>
 </div><div class="ob" id="sOpts"></div><div class="pv" id="sPrev"></div><button class="btn" id="sAdd">＋ 매도 줄 추가 (바로 저장)</button><button class="ecx" id="sCx" style="display:none">고치기 취소</button></div>
 <div class="msg"></div>`;
     ['#nSym', '#nEnt', '#nPx', '#nSl', '#nTf', '#nQty', '#nRisk', '#nHalf', '#nPit', '#nPeak'].forEach(s => q(s).addEventListener('input', () => { q('#nPrev').textContent = build() || '진입 가격을 넣어주세요'; q('#sPrev').textContent = sBuild() || '익절이나 손절을 넣어주세요'; }));
-    ['#sSym', '#sQty', '#sTp', '#sSl'].forEach(s => q(s).addEventListener('input', sOpts));
+    ['#sSym', '#sQty', '#sTp', '#sSl', '#sBoth'].forEach(s => q(s).addEventListener('input', sOpts));
     q('#nCx').onclick = q('#sCx').onclick = () => { setEdit(null); msg('고치기 취소'); };
     q('#nAdd').onclick = () => { const l = build(); if (!l) { msg('진입 가격을 넣어주세요', 1); return; } if (commit(l, 'b')) return; if (LINES.includes(l)) { msg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); save('추가함'); };
     q('#sAdd').onclick = () => { const l = sBuild(); if (!l) { msg('익절·손절·봉우리 중 하나를 넣어주세요', 1); return; } if (commit(l, 's')) return; if (LINES.includes(l)) { msg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); save('매도 줄 추가함'); };
