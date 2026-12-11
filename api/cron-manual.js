@@ -485,8 +485,14 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
     const slOf = (r, st) => st.slPx ?? (r.sl && r.sl.k === 'abs' ? r.sl.v : null);
     const watch = () => rules.filter(r => { const st = S.rules[r.key]; return st && st.st === 'hold' && !st.ord && slOf(r, st) && !(r.rth && clk.session !== 'regular'); });
     const until = now.getTime() + 36000;
+    let chkAt = Date.now();
     while (watch().length && Date.now() + fastSec * 1000 < until) {
       await new Promise(res => setTimeout(res, fastSec * 1000));
+      // 손절 감시 중에 새 줄이 저장되면(바로 매수 등) 감시를 끝내고 바로 다시 돌게 한다 (12/12)
+      if (Date.now() - chkAt > 6000) {
+        chkAt = Date.now();
+        try { const v2 = await V.readAll(); if ((v2.MANUAL || '') !== (vars.MANUAL || '')) { S.rerun = 1; break; } } catch { /* 다음에 */ }
+      }
       for (const r of watch()) {
         const st = S.rules[r.key], sl = slOf(r, st);
         let p; try { p = await broker.price(r.sym, clk.session); } catch { continue; }
@@ -517,8 +523,14 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
   if (Math.floor(now.getTime() / 60000) % 5 === 0) { try { await archiveDay(T, vars, saveVar); } catch (e) { log.push(`주간거래 봉 보관 실패 ${e.message}`); } }
   S.lock = 0;
   S.last = `${clk.kst.date} ${clk.kst.hhmm} KST ${clk.session}`;
+  const rerun = S.rerun; delete S.rerun;
   await saveVar('MANUAL_STATE', JSON.stringify(S));
   if (say.length) await notify(say.join('\n'));
+  if (rerun && (process.env.CRON_SECRET || '').trim().length >= 16) {   // 새 줄 → 잠금 풀린 뒤 바로 한 번 더
+    const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 2500);
+    try { await fetch(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || 'hunter-v10.vercel.app'}/api/cron-manual`, { headers: { authorization: `Bearer ${(process.env.CRON_SECRET || '').trim()}` }, signal: ac.signal }); } catch { /* 끊은 것 */ }
+    clearTimeout(t);
+  }
   return { log, say, S };
 }
 
