@@ -113,19 +113,7 @@
     },
     {
       "path": "/api/cron-sniper-wave",
-      "schedule": "50 13 * * 1-5"
-    },
-    {
-      "path": "/api/cron-sniper-wave",
-      "schedule": "0 17 * * 1-5"
-    },
-    {
-      "path": "/api/cron-sniper-wave",
-      "schedule": "50 14 * * 1-5"
-    },
-    {
-      "path": "/api/cron-sniper-wave",
-      "schedule": "0 18 * * 1-5"
+      "schedule": "29,49,59 13-20 * * 1-5"
     },
     {
       "path": "/api/cron-manual",
