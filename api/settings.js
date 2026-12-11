@@ -76,7 +76,7 @@ export default async function handler(req, res) {
         // 웅덩이 줄을 저장하면 봇을 바로 한 번 깨운다 (바로 매수가 1분을 안 기다리게). 3초 뒤 연결만 끊고 봇은 계속 돈다
         if ('MANUAL' in b.set && (process.env.CRON_SECRET || '').trim().length >= 16) {
           const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 3000);
-          try { await fetch(`https://${req.headers.host}/api/cron-manual`, { headers: { authorization: `Bearer ${(process.env.CRON_SECRET || '').trim()}` }, signal: ac.signal }); } catch { /* 끊은 것 */ }
+          try { await fetch(`https://${req.headers.host}/api/cron-manual?now=1`, { headers: { authorization: `Bearer ${(process.env.CRON_SECRET || '').trim()}` }, signal: ac.signal }); } catch { /* 끊은 것 */ }
           clearTimeout(t); done.push('봇 깨움');
         }
       }
