@@ -111,9 +111,12 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:11px;color:var(--dim)}
       <div id="mlMsg" class="sub"></div>
     </div>
     <div class="nb">
-      <div class="sub">새 웅덩이 줄 추가</div>
+      <div class="sub">새 줄 추가 · 진입은 웅덩이·바로·가격 이하, 익절은 RSI 봉우리</div>
       <div class="g">
         <div><label>종목</label><select id="nSym"><option>SOXL</option><option>SOXS</option></select></div>
+        <div><label>진입</label><select id="nEnt"><option value="PIT">웅덩이</option><option value="NOW">바로 매수</option><option value="IF">가격 이하</option></select></div>
+        <div><label>진입가 (가격 이하)</label><input id="nPx" type="number" inputmode="decimal" step="0.01" placeholder="예: 29.5"></div>
+        <div><label>손절 (웅덩이 아닐 때)</label><input id="nSl" type="text" placeholder="예: 28.8 또는 -3%"></div>
         <div><label>봉</label><select id="nTf"><option value="1M">1분봉</option><option value="3M">3분봉</option><option value="5M">5분봉</option></select></div>
         <div><label>최대 수량</label><input id="nQty" type="number" inputmode="numeric" value="1000"></div>
         <div><label>RISK ($)</label><input id="nRisk" type="number" inputmode="numeric" value="700"></div>
@@ -374,23 +377,30 @@ function pitTog(i) { const l = LINES[i]; LINES[i] = l.startsWith('#') ? l.replac
 function pitDel(i) { if (!confirm('이 줄을 지울까요?\n' + LINES[i])) return; LINES.splice(i, 1); pitSave('지움'); }
 function build() {
   const s = $('#nSym').value, tf = $('#nTf').value, q = Math.max(1, +$('#nQty').value || 1000), r = +$('#nRisk').value || 0, h = +$('#nHalf').value, pk = +$('#nPeak').value || 75, pt = Math.min(50, Math.max(5, +$('#nPit').value || 25));
-  let l = `${s} BUY ${q} PIT${tf}<${pt} PEAK${tf}>${pk} SL=LOW`;
-  if (h > 0) l += ` HALF=R${h}${OPT.BE ? 'BE' : ''}`;
+  const ent = $('#nEnt').value, px = parseFloat($('#nPx').value), sl = xLv($('#nSl').value, -1);
+  let l;
+  if (ent === 'PIT') l = `${s} BUY ${q} PIT${tf}<${pt} PEAK${tf}>${pk} SL=LOW`;
+  else {   // 바로 / 가격 이하 매수 → 익절은 RSI 봉우리 (12/11)
+    if (ent === 'IF' && !(px > 0)) return '';
+    l = `${s} BUY ${q} ${ent === 'IF' ? 'IF<=' + px : 'NOW'} PEAK${tf}>${pk}`;
+    if (sl) l += ' SL=' + sl;
+  }
+  const hasSl = ent === 'PIT' || !!sl;
+  if (h > 0 && hasSl) l += ` HALF=R${h}${OPT.BE ? 'BE' : ''}`;
   if (OPT.EOD) l += ' EOD'; if (OPT.RTH) l += ' RTH';
-  if (r > 0) l += ` RISK=${r}`; if (OPT.REPEAT) l += ' REPEAT'; if (!OPT.SKIP) l += ' NARROW';
+  if (r > 0 && hasSl) l += ` RISK=${r}`; if (OPT.REPEAT && ent === 'PIT') l += ' REPEAT'; if (!OPT.SKIP && ent === 'PIT') l += ' NARROW';
   return l;
 }
 function opts() {
   $('#nOpts').innerHTML = [['RTH', '정규장만'], ['EOD', '장 마감 정리'], ['REPEAT', '매일 반복'], ['SKIP', '좁은 손절(1%↓) 건너뛰기'], ['BE', '절반 익절 뒤 본전 손절']].map(([k, t]) => `<button class="${OPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
   $('#nOpts').querySelectorAll('button').forEach(b => b.onclick = () => { OPT[b.dataset.k] = !OPT[b.dataset.k]; opts(); });
-  $('#nPrev').textContent = build();
+  $('#nPrev').textContent = build() || '진입 가격을 넣어주세요';
 }
-['#nSym', '#nTf', '#nQty', '#nRisk', '#nHalf', '#nPit', '#nPeak'].forEach(s => $(s).addEventListener('input', () => $('#nPrev').textContent = build()));
-opts();
-function addLine() { const l = build(); if (LINES.includes(l)) { pmsg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); pitSave('추가함'); }
+['#nSym', '#nEnt', '#nPx', '#nSl', '#nTf', '#nQty', '#nRisk', '#nHalf', '#nPit', '#nPeak'].forEach(s => $(s).addEventListener('input', () => { $('#nPrev').textContent = build() || '진입 가격을 넣어주세요'; if (typeof sOpts === 'function' && $('#sOpts')) $('#sPrev').textContent = sBuild() || '익절이나 손절을 넣어주세요'; }));
+function addLine() { const l = build(); if (!l) { pmsg('진입 가격을 넣어주세요', 1); return; } if (LINES.includes(l)) { pmsg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); pitSave('추가함'); }
 
 // ── 갖고 있는 주식 매도 줄: SELL 수량 TP= SL= (봇 MANUAL 문법, %는 평균단가 기준)
-let SOPT = { EOD: false };
+let SOPT = { EOD: false, PK: false };
 function xLv(v, sign) {
   v = String(v || '').trim().replace(/\s/g, '').replace('−', '-'); if (!v) return '';
   if (v.endsWith('%')) { const n = Math.abs(parseFloat(v)); if (!(n > 0)) return ''; return (sign < 0 ? '-' : '+') + n + '%'; }
@@ -399,20 +409,20 @@ function xLv(v, sign) {
 function sBuild() {
   const s = $('#sSym').value, q = Math.max(1, Math.trunc(+$('#sQty').value || 1));
   const tp = xLv($('#sTp').value, 1), sl = xLv($('#sSl').value, -1);
-  if (!tp && !sl && !SOPT.EOD) return '';
+  if (!tp && !sl && !SOPT.EOD && !SOPT.PK) return '';
   let l = `${s} SELL ${q}`;
-  if (tp) l += ' TP=' + tp; if (sl) l += ' SL=' + sl; if (SOPT.EOD) l += ' EOD';
+  if (tp) l += ' TP=' + tp; if (SOPT.PK) l += ` PEAK${$('#nTf').value}>${+$('#nPeak').value || 75}`; if (sl) l += ' SL=' + sl; if (SOPT.EOD) l += ' EOD';
   return l;
 }
 function sOpts() {
-  $('#sOpts').innerHTML = [['EOD', '장 마감 정리']].map(([k, t]) => `<button class="${SOPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
+  $('#sOpts').innerHTML = [['PK', 'RSI 봉우리 익절 (위 봉·봉우리 RSI)'], ['EOD', '장 마감 정리']].map(([k, t]) => `<button class="${SOPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
   $('#sOpts').querySelectorAll('button').forEach(b => b.onclick = () => { SOPT[b.dataset.k] = !SOPT[b.dataset.k]; sOpts(); });
   $('#sPrev').textContent = sBuild() || '익절이나 손절을 넣어주세요';
 }
 ['#sSym', '#sQty', '#sTp', '#sSl'].forEach(s => $(s).addEventListener('input', sOpts));
-sOpts();
+opts(); sOpts();
 function addSell() {
-  const l = sBuild(); if (!l) { pmsg('익절이나 손절을 넣어주세요', 1); return; }
+  const l = sBuild(); if (!l) { pmsg('익절·손절·봉우리 중 하나를 넣어주세요', 1); return; }
   if (LINES.includes(l)) { pmsg('같은 줄이 이미 있어요', 1); return; }
   LINES.push(l); pitSave('매도 줄 추가함');
 }
