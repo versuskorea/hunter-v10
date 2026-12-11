@@ -56,7 +56,11 @@
   // ✎ 고치기: 줄을 만들기 칸에 불러온다 → 고친 뒤 버튼을 누르면 그 줄을 바꿔 저장 (켜짐/꺼짐은 그대로)
   function edit(i) {
     const l = LINES[i], t = l.replace(/^#\s*/, ''), s = R[l] || {};
-    if (s.st === 'hold') { msg('보유 중인 줄은 고치면 손절·익절 관리가 끊겨요 — 다 팔린 뒤에 고치세요', 1); return; }
+    if (s.st === 'hold' || s.st === 'selling') {
+      const n = lvLine(t); if (!n) return;
+      if (LINES.some((x, k) => k !== i && x.replace(/^#\s*/, '') === n)) { msg('같은 줄이 이미 있어요', 1); return; }
+      LINES[i] = (l.startsWith('#') ? '# ' : '') + n; save('손절·익절 고침 (보유 그대로)'); return;
+    }
     let m = t.match(/^(\S+)\s+BUY\s+(\d+)\s+PIT(\d+M)\s*<\s*(\d+)\s+PEAK\d+M\s*>\s*(\d+)/i);
     const m2 = m ? null : t.match(/^(\S+)\s+BUY\s+(\d+)\s+(NOW|IF<=([\d.]+))\s+PEAK(\d+M)\s*>\s*(\d+)/i);
     if (m2) {   // 바로 / 가격 이하 매수 + 봉우리 익절
@@ -81,6 +85,17 @@
       msg('아래 칸에서 고친 뒤 “매도 줄 고치기”를 누르세요'); return;
     }
     msg('이 줄은 만들기 칸 형식이 아니라 여기서 못 고쳐요 — 지우고 새로 추가하세요', 1);
+  }
+  // ✏️ 보유 중인 줄: 손절·익절만 바꾼다 (봇이 보유 상태를 새 줄로 옮김)
+  function lvLine(t) {
+    const cur = re => { const m = t.match(re); return m ? m[1] : ''; };
+    const sl = prompt('손절 (가격 또는 -% · LOW) — 비우면 그대로', cur(/\bSL=(\S+)/i)); if (sl === null) return null;
+    const tp = prompt('익절 (가격 또는 +%) — 비우면 그대로, 0 이면 없앰', cur(/\bTP=(\S+)/i)); if (tp === null) return null;
+    let n = t;
+    if (sl.trim()) { const v = /^low$/i.test(sl.trim()) ? 'LOW' : xLv(sl, -1); if (!v) { alert('손절 값을 모르겠어요'); return null; } n = /\bSL=\S+/i.test(n) ? n.replace(/\bSL=\S+/i, 'SL=' + v) : n + ' SL=' + v; }
+    if (tp.trim() === '0') n = n.replace(/\s+TP=\S+/i, '');
+    else if (tp.trim()) { const v = xLv(tp, 1); if (!v) { alert('익절 값을 모르겠어요'); return null; } n = /\bTP=\S+/i.test(n) ? n.replace(/\bTP=\S+/i, 'TP=' + v) : n + ' TP=' + v; }
+    return n === t ? null : n;
   }
   function commit(l, kind) {   // 고치는 중이면 그 줄을 바꾸고 true
     if (!EDIT || EKIND !== kind) return false;
