@@ -30,7 +30,7 @@
   const f2 = x => x == null || isNaN(x) ? '–' : Number(x).toFixed(2);
   const getPin = () => { try { return localStorage.getItem('dashPin') || sessionStorage.getItem('dashPin') || ''; } catch { return ''; } };
   let LINES = [], R = {}, BUSY = false, root = null, EDIT = null, EKIND = '', PXS = {}, HOLDS = {};   // EDIT = 고치는 중인 줄 (원문)
-  const OPT = { RTH: false, EOD: false, REPEAT: true, SKIP: true, BE: true }, SOPT = { EOD: false, PK: false };
+  const OPT = { RTH: false, EOD: false, REPEAT: true, SKIP: true, BE: true, PK: true }, SOPT = { EOD: false, PK: false };
   const q = s => root.querySelector(s);
 
   function list() {
@@ -62,9 +62,9 @@
       LINES[i] = (l.startsWith('#') ? '# ' : '') + n; save('손절·익절 고침 (보유 그대로)'); return;
     }
     let m = t.match(/^(\S+)\s+BUY\s+(\d+)\s+PIT(\d+M)\s*<\s*(\d+)\s+PEAK\d+M\s*>\s*(\d+)/i);
-    const m2 = m ? null : t.match(/^(\S+)\s+BUY\s+(\d+)\s+(NOW|IF<=([\d.]+))\s+PEAK(\d+M)\s*>\s*(\d+)/i);
+    const m2 = m ? null : t.match(/^(\S+)\s+BUY\s+(\d+)\s+(NOW|IF<=([\d.]+))(?:\s+PEAK(\d+M)\s*>\s*(\d+))?/i);
     if (m2) {   // 바로 / 가격 이하 매수 + 봉우리 익절
-      q('#nSym').value = m2[1].toUpperCase(); q('#nQty').value = m2[2]; q('#nEnt').value = m2[4] ? 'IF' : 'NOW'; q('#nPx').value = m2[4] || ''; q('#nTf').value = m2[5].toUpperCase(); q('#nPeak').value = m2[6];
+      q('#nSym').value = m2[1].toUpperCase(); q('#nQty').value = m2[2]; q('#nEnt').value = m2[4] ? 'IF' : 'NOW'; q('#nPx').value = m2[4] || ''; OPT.PK = !!m2[5]; if (m2[5]) { q('#nTf').value = m2[5].toUpperCase(); q('#nPeak').value = m2[6]; }
       const sl = t.match(/SL=(\S+)/i); q('#nSl').value = sl ? sl[1] : '';
     }
     if (m) { q('#nEnt').value = 'PIT'; q('#nSl').value = ''; q('#nPx').value = ''; }
@@ -120,22 +120,23 @@
   }
   function build() {
     const s = q('#nSym').value, tf = q('#nTf').value, n = Math.max(1, +q('#nQty').value || 1000), r = +q('#nRisk').value || 0, h = +q('#nHalf').value, pk = +q('#nPeak').value || 75, pt = Math.min(50, Math.max(5, +q('#nPit').value || 25));
-    const ent = q('#nEnt').value, px = parseFloat(q('#nPx').value), sl = xLv(q('#nSl').value, -1);
+    const ent = q('#nEnt').value, px = parseFloat(q('#nPx').value), sl = xLv(q('#nSl').value, -1), bth = Math.abs(parseFloat(q('#nBoth').value));
     let l;
     if (ent === 'PIT') l = `${s} BUY ${n} PIT${tf}<${pt} PEAK${tf}>${pk} SL=LOW`;
     else {   // 바로 / 가격 이하 매수 → 익절은 RSI 봉우리 (12/11)
       if (ent === 'IF' && !(px > 0)) return '';
-      l = `${s} BUY ${n} ${ent === 'IF' ? 'IF<=' + px : 'NOW'} PEAK${tf}>${pk}`;
-      if (sl) l += ' SL=' + sl;
+      l = `${s} BUY ${n} ${ent === 'IF' ? 'IF<=' + px : 'NOW'}`;
+      if (OPT.PK) l += ` PEAK${tf}>${pk}`;
+      if (bth > 0) l += ` TP=+${bth}% SL=-${bth}%`; else if (sl) l += ' SL=' + sl;
     }
-    const hasSl = ent === 'PIT' || !!sl;
+    const hasSl = ent === 'PIT' || !!sl || bth > 0;
     if (h > 0 && hasSl) l += ` HALF=R${h}${OPT.BE ? 'BE' : ''}`;
     if (OPT.EOD) l += ' EOD'; if (OPT.RTH) l += ' RTH';
     if (r > 0 && hasSl) l += ` RISK=${r}`; if (OPT.REPEAT && ent === 'PIT') l += ' REPEAT'; if (!OPT.SKIP && ent === 'PIT') l += ' NARROW';
     return l;
   }
   function opts() {
-    q('#nOpts').innerHTML = [['RTH', '정규장만'], ['EOD', '장 마감 정리'], ['REPEAT', '매일 반복'], ['SKIP', '좁은 손절(1%↓) 건너뛰기'], ['BE', '절반 익절 뒤 본전 손절']].map(([k, t]) => `<button class="${OPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
+    q('#nOpts').innerHTML = [['RTH', '정규장만'], ['EOD', '장 마감 정리'], ['REPEAT', '매일 반복'], ['SKIP', '좁은 손절(1%↓) 건너뛰기'], ['BE', '절반 익절 뒤 본전 손절'], ['PK', '봉우리 익절 (바로·가격)']].map(([k, t]) => `<button class="${OPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
     q('#nOpts').querySelectorAll('button').forEach(b => b.onclick = () => { OPT[b.dataset.k] = !OPT[b.dataset.k]; opts(); });
     q('#nPrev').textContent = build() || '진입 가격을 넣어주세요';
   }
@@ -185,6 +186,7 @@ function bInfo() {   // 위아래 % 미리보기: 기준과 실제 라인
 <div><label>종목</label>${sel('nSym', '<option>SOXL</option><option>SOXS</option>')}</div>
 <div><label>진입</label>${sel('nEnt', '<option value="PIT">웅덩이</option><option value="NOW">바로 매수</option><option value="IF">가격 이하</option>')}</div>
 <div><label>진입가 (가격 이하)</label><input id="nPx" type="number" inputmode="decimal" step="0.01" placeholder="예: 29.5"></div>
+<div><label>위아래 % (바로·가격: 체결가 기준 익절·손절)</label><input id="nBoth" type="number" inputmode="decimal" step="0.01" placeholder="예: 0.5"></div>
 <div><label>손절 (웅덩이 아닐 때)</label><input id="nSl" type="text" placeholder="예: 28.8 또는 -3%"></div>
 <div><label>봉</label>${sel('nTf', '<option value="1M">1분봉</option><option value="3M">3분봉</option><option value="5M">5분봉</option>')}</div>
 <div><label>최대 수량</label>${inp('nQty', 1000)}</div>
@@ -202,7 +204,7 @@ function bInfo() {   // 위아래 % 미리보기: 기준과 실제 라인
 <div><label>기준가 (비우면 평단)</label><div style="display:flex;gap:4px"><input id="sBase" type="number" inputmode="decimal" step="0.01" placeholder="평단"><button type="button" id="sNow" class="eb" style="width:auto;padding:0 8px">현재가</button></div></div>
 </div><div class="ob" id="sOpts"></div><div class="pv" id="sPrev"></div><button class="btn" id="sAdd">＋ 매도 줄 추가 (바로 저장)</button><button class="ecx" id="sCx" style="display:none">고치기 취소</button></div>
 <div class="msg"></div>`;
-    ['#nSym', '#nEnt', '#nPx', '#nSl', '#nTf', '#nQty', '#nRisk', '#nHalf', '#nPit', '#nPeak'].forEach(s => q(s).addEventListener('input', () => { q('#nPrev').textContent = build() || '진입 가격을 넣어주세요'; q('#sPrev').textContent = sBuild() || '익절이나 손절을 넣어주세요'; }));
+    ['#nSym', '#nEnt', '#nPx', '#nBoth', '#nSl', '#nTf', '#nQty', '#nRisk', '#nHalf', '#nPit', '#nPeak'].forEach(s => q(s).addEventListener('input', () => { q('#nPrev').textContent = build() || '진입 가격을 넣어주세요'; q('#sPrev').textContent = sBuild() || '익절이나 손절을 넣어주세요'; }));
     ['#sSym', '#sQty', '#sTp', '#sSl', '#sBoth', '#sBase'].forEach(s => q(s).addEventListener('input', sOpts));
     q('#sNow').onclick = () => { q('#sBase').value = (PXS[q('#sSym').value] || {}).last || ''; sOpts(); };
     q('#nCx').onclick = q('#sCx').onclick = () => { setEdit(null); msg('고치기 취소'); };
