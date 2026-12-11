@@ -360,7 +360,7 @@ function pitLines() {
     const held = (st.bought || 0) - (st.sold || 0);
     const s = off ? '<span class="k">꺼짐</span>' : st.st === 'hold' ? `<span class="up">보유 ${f0(held)}주</span>` : st.st === 'done' ? '<span class="k">끝</span>' : `<span class="k">${esc(st.st || '대기')}</span>`;
     const det = st.st === 'hold' ? `<div class="sub">평단 ${f2(st.avg)} · ${st.halfDone ? '본전 익절선' : '손절'} ${f2(st.slPx)}${st.halfPx && !st.halfDone ? ' · 절반 ' + f2(st.halfPx) : ''}${st.tpPx ? ' · 익절 ' + f2(st.tpPx) : ''}</div>` : '';
-    return `<div class="pl ${off ? 'off' : ''}"><button class="sw ${off ? '' : 'on'}" onclick="pitTog(${i})" aria-label="켜기/끄기"></button><div class="t">${esc(t)}${det}</div><span class="pst">${s}</span>${st.st === 'hold' || st.st === 'selling' ? `<button class="xb" style="background:#1b2440;color:#9fb7ff" onclick="pitLv(${i})" aria-label="손절·익절 고치기">✎</button>` : ''}<button class="xb" onclick="pitDel(${i})" aria-label="지우기">✕</button></div>`;
+    return `<div class="pl ${off ? 'off' : ''}"><button class="sw ${off ? '' : 'on'}" onclick="pitTog(${i})" aria-label="켜기/끄기"></button><div class="t">${esc(t)}${det}</div><span class="pst">${s}</span><button class="xb" style="background:#1b2440;color:#9fb7ff" onclick="pitLv(${i})" aria-label="손절·익절 고치기">✎</button><button class="xb" onclick="pitDel(${i})" aria-label="지우기">✕</button></div>`;
   }).join('') : '<div class="k" style="font-size:13px">등록된 줄 없음</div>';
 }
 function pmsg(t, err) { const m = $('#pmsg'); if (m) { m.textContent = t; m.className = err ? 'err' : 'ok'; } }
