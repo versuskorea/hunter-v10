@@ -29,7 +29,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const f2 = x => x == null || isNaN(x) ? '–' : Number(x).toFixed(2);
   const getPin = () => { try { return localStorage.getItem('dashPin') || sessionStorage.getItem('dashPin') || ''; } catch { return ''; } };
-  let LINES = [], R = {}, BUSY = false, root = null, EDIT = null, EKIND = '';   // EDIT = 고치는 중인 줄 (원문)
+  let LINES = [], R = {}, BUSY = false, root = null, EDIT = null, EKIND = '', PXS = {}, HOLDS = {};   // EDIT = 고치는 중인 줄 (원문)
   const OPT = { RTH: false, EOD: false, REPEAT: true, SKIP: true, BE: true }, SOPT = { EOD: false, PK: false };
   const q = s => root.querySelector(s);
 
@@ -146,8 +146,12 @@
   }
   function sBuild() {
     const s = q('#sSym').value, n = Math.max(1, Math.trunc(+q('#sQty').value || 1));
-    let tp = xLv(q('#sTp').value, 1), sl = xLv(q('#sSl').value, -1);
-    const both = Math.abs(parseFloat(q('#sBoth').value)); if (both > 0) { tp = '+' + both + '%'; sl = '-' + both + '%'; }   // 평단 위아래 같은 %
+  let tp = xLv(q('#sTp').value, 1), sl = xLv(q('#sSl').value, -1);
+  const both = Math.abs(parseFloat(q('#sBoth').value)), base = parseFloat(q('#sBase').value);
+  if (both > 0) {   // 위아래 같은 % — 기준가를 넣으면 그 가격, 비우면 평단 기준
+    if (base > 0) { tp = (base * (1 + both / 100)).toFixed(2); sl = (base * (1 - both / 100)).toFixed(2); }
+    else { tp = '+' + both + '%'; sl = '-' + both + '%'; }
+  }
     if (!tp && !sl && !SOPT.EOD && !SOPT.PK) return '';
     let l = `${s} SELL ${n}`;
     if (tp) l += ' TP=' + tp; if (SOPT.PK) l += ` PEAK${q('#nTf').value}>${+q('#nPeak').value || 75}`; if (sl) l += ' SL=' + sl; if (SOPT.EOD) l += ' EOD';
@@ -156,14 +160,21 @@
   function sOpts() {
     q('#sOpts').innerHTML = [['PK', 'RSI 봉우리 익절 (위 봉·봉우리 RSI)'], ['EOD', '장 마감 정리']].map(([k, t]) => `<button class="${SOPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
     q('#sOpts').querySelectorAll('button').forEach(b => b.onclick = () => { SOPT[b.dataset.k] = !SOPT[b.dataset.k]; sOpts(); });
-    q('#sPrev').textContent = sBuild() || '익절이나 손절을 넣어주세요';
+    q('#sPrev').textContent = (sBuild() || '익절이나 손절을 넣어주세요') + bInfo();
   }
+function bInfo() {   // 위아래 % 미리보기: 기준과 실제 라인
+  const both = Math.abs(parseFloat(q('#sBoth').value)); if (!(both > 0)) return '';
+  const sym = q('#sSym').value, b = parseFloat(q('#sBase').value), h = ((HOLDS || {})[sym] || {}).avg, base = b > 0 ? b : h;
+  if (!(base > 0)) return ' · 기준: 평단 (지금 보유 없음 — 기준가를 넣거나 [현재가])';
+  return ` · 기준 ${b > 0 ? '입력' : '평단'} ${base.toFixed(2)} → 익절 ${(base * (1 + both / 100)).toFixed(2)} / 손절 ${(base * (1 - both / 100)).toFixed(2)}`;
+}
   async function refresh() {
     if (BUSY) return;
     try {
       const r = await fetch('/api/dash', { headers: { 'x-pin': getPin() }, cache: 'no-store' }); const j = await r.json(); if (!r.ok) return;
       if (BUSY) return;
-      const mn = j.manual || {}; R = (mn.raw && mn.raw.rules) || {}; LINES = (mn.lines || []).slice(); list();
+      PXS = j.px || {}; HOLDS = (j.acct1 || {}).hold || {};
+      const mn = j.manual || {}; R = (mn.raw && mn.raw.rules) || {}; LINES = (mn.lines || []).slice(); list(); if (q('#sOpts')) sOpts();
     } catch { /* 다음에 */ }
   }
   function mount(box, manual) {
@@ -188,14 +199,16 @@
 <div><label>익절 (가격 또는 +%)</label><input id="sTp" type="text" placeholder="예: 36 또는 +5%"></div>
 <div><label>손절 (가격 또는 −%)</label><input id="sSl" type="text" placeholder="예: 30 또는 -3%"></div>
 <div><label>위아래 같은 % (넣으면 익절·손절 대신)</label><input id="sBoth" type="number" inputmode="decimal" step="0.01" placeholder="예: 0.1"></div>
+<div><label>기준가 (비우면 평단)</label><div style="display:flex;gap:4px"><input id="sBase" type="number" inputmode="decimal" step="0.01" placeholder="평단"><button type="button" id="sNow" class="eb" style="width:auto;padding:0 8px">현재가</button></div></div>
 </div><div class="ob" id="sOpts"></div><div class="pv" id="sPrev"></div><button class="btn" id="sAdd">＋ 매도 줄 추가 (바로 저장)</button><button class="ecx" id="sCx" style="display:none">고치기 취소</button></div>
 <div class="msg"></div>`;
     ['#nSym', '#nEnt', '#nPx', '#nSl', '#nTf', '#nQty', '#nRisk', '#nHalf', '#nPit', '#nPeak'].forEach(s => q(s).addEventListener('input', () => { q('#nPrev').textContent = build() || '진입 가격을 넣어주세요'; q('#sPrev').textContent = sBuild() || '익절이나 손절을 넣어주세요'; }));
-    ['#sSym', '#sQty', '#sTp', '#sSl', '#sBoth'].forEach(s => q(s).addEventListener('input', sOpts));
+    ['#sSym', '#sQty', '#sTp', '#sSl', '#sBoth', '#sBase'].forEach(s => q(s).addEventListener('input', sOpts));
+    q('#sNow').onclick = () => { q('#sBase').value = (PXS[q('#sSym').value] || {}).last || ''; sOpts(); };
     q('#nCx').onclick = q('#sCx').onclick = () => { setEdit(null); msg('고치기 취소'); };
     q('#nAdd').onclick = () => { const l = build(); if (!l) { msg('진입 가격을 넣어주세요', 1); return; } if (commit(l, 'b')) return; if (LINES.includes(l)) { msg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); save('추가함'); };
     q('#sAdd').onclick = () => { const l = sBuild(); if (!l) { msg('익절·손절·봉우리 중 하나를 넣어주세요', 1); return; } if (commit(l, 's')) return; if (LINES.includes(l)) { msg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); save('매도 줄 추가함'); };
-    opts(); sOpts();
+    opts(); sOpts(); refresh();
     const mn = manual || {}; R = (mn.raw && mn.raw.rules) || {}; LINES = (mn.lines || []).slice(); list();
     clearInterval(window.__ptT); window.__ptT = setInterval(() => { if (!document.hidden) refresh(); }, 20000);
   }
