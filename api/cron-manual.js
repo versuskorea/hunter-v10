@@ -113,7 +113,7 @@ export function cutGaps(bars, sec) {
 }
 
 // 테스트에서 브로커·저장소를 갈아끼울 수 있게 분리
-export async function runOnce({ vars, broker, now = new Date(), notify = tg, saveVar }) {
+export async function runOnce({ vars, broker, now = new Date(), notify = tg, saveVar, quick = false }) {
   const log = [];
   const say = [];
   const mode = String(vars.MANUAL_MODE || 'PAPER').toUpperCase();
@@ -349,6 +349,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
     // 3-0) RSI 웅덩이 규칙 종목의 현재가를 1분마다 기록 (주간거래 포함, 끊김 없는 분봉용)
     const nowMin = Math.floor(now.getTime() / 60000);
     for (const sym of new Set(['SOXL', 'SOXS', ...rules.filter(r => r.pit && !r.rth).map(r => r.sym)])) {   // SOXL 은 웅덩이 줄이 없어도 늘 기록 → 차트 RSI 가 끊김 없이 앱과 같게 (11/24)
+      if (quick) break;   // 줄 저장으로 깨운 실행은 시세 기록을 건너뛰고 바로 판단 (12/12, 바로 매수 지연 줄이기)
       try {
         const arr = (T[sym] ||= []);
         // ① 메리츠 실제 1분봉(완성된 봉)으로 시·고·저·종을 채운다 → 앱 차트와 같은 봉
@@ -489,7 +490,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
     while (watch().length && Date.now() + fastSec * 1000 < until) {
       await new Promise(res => setTimeout(res, fastSec * 1000));
       // 손절 감시 중에 새 줄이 저장되면(바로 매수 등) 감시를 끝내고 바로 다시 돌게 한다 (12/12)
-      if (Date.now() - chkAt > 6000) {
+      if (Date.now() - chkAt > 3000) {
         chkAt = Date.now();
         try { const v2 = await V.readAll(); if ((v2.MANUAL || '') !== (vars.MANUAL || '')) { S.rerun = 1; break; } } catch { /* 다음에 */ }
       }
@@ -528,7 +529,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
   if (say.length) await notify(say.join('\n'));
   if (rerun && (process.env.CRON_SECRET || '').trim().length >= 16) {   // 새 줄 → 잠금 풀린 뒤 바로 한 번 더
     const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 2500);
-    try { await fetch(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || 'hunter-v10.vercel.app'}/api/cron-manual`, { headers: { authorization: `Bearer ${(process.env.CRON_SECRET || '').trim()}` }, signal: ac.signal }); } catch { /* 끊은 것 */ }
+    try { await fetch(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || 'hunter-v10.vercel.app'}/api/cron-manual?now=1`, { headers: { authorization: `Bearer ${(process.env.CRON_SECRET || '').trim()}` }, signal: ac.signal }); } catch { /* 끊은 것 */ }
     clearTimeout(t);
   }
   return { log, say, S };
@@ -581,7 +582,7 @@ export default async function handler(req, res) {
   try { vars = await V.readAll(); } catch (e) { return res.status(500).json({ ok: false, error: e.message }); }
   const saveVar = (n, v, exists = n in vars) => V.write(n, v, exists).then(() => { vars[n] = String(v); });
   try {
-    const out = await runOnce({ vars, broker: liveBroker(vars, saveVar), saveVar });
+    const out = await runOnce({ vars, broker: liveBroker(vars, saveVar), saveVar, quick: String((req.query || {}).now || '') === '1' });
     return res.status(200).json({ ok: true, log: out.log, sent: out.say || [] });
   } catch (e) {
     // 잠금 풀기
