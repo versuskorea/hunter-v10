@@ -220,6 +220,31 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
   const eodDate = () => (clk.session === 'after' || closing ? nextWeekday(clk.tradeDate) : clk.tradeDate);
   const lvText = st => [st.tpPx ? `익절 ${fmt(st.tpPx)}` : '', st.halfPx && !st.halfDone ? `절반 ${fmt(st.halfPx)}` : '', st.slPx ? `손절 ${fmt(st.slPx)}` : '', st.expDate ? `정리 ${st.expDate} 종가` : ''].filter(Boolean).join(' / ');
 
+  // ✏️ 보유 중 줄 고치기 (12/11): 손절·익절만 바꿔 줄 글자가 달라지면, 종목·방향·수량이 같은 옛 줄의 보유 상태를 새 줄로 옮기고 라인만 다시 계산
+  {
+    const sig = r => r && `${r.sym}|${r.side}|${r.qty}`;
+    for (const r of rules) {
+      if (S.rules[r.key]) continue;
+      const old = Object.entries(S.rules).find(([k, st]) => !keys.has(k) && !st.ord && ['hold', 'selling'].includes(st.st) && sig(st.rule) === sig(r));
+      if (!old) continue;
+      const [ok, st] = old;
+      delete S.rules[ok]; S.rules[r.key] = st; st.rule = r; st.exiting = null;
+      const base = st.avg;
+      if (base > 0) {
+        if (r.sl) {
+          if (r.sl.k === 'abs') st.slPx = tick(r.sl.v);
+          else if (r.sl.k === 'pct') st.slPx = tick(base * (1 + r.sl.v / 100));
+          // SL=LOW 는 기존 손절선 그대로
+        } else st.slPx = null;
+        if (r.tp) st.tpPx = tick(r.tp.k === 'abs' ? r.tp.v : base * (1 + r.tp.v / 100)); else st.tpPx = null;
+        if (r.half && !st.halfDone && st.slPx && st.slPx < base) st.halfPx = tick(base + r.half * (base - st.slPx)); else if (!r.half) st.halfPx = null;
+        if (r.eod && !st.expDate) st.expDate = eodDate(); else if (!r.eod && !r.exp) st.expDate = null;
+      }
+      if (r.side === 'SELL') st.lvSet = 1;
+      say.push(`✏️ ${r.sym} 줄 고침 · 보유 ${((st.bought || 0) - (st.sold || 0)).toLocaleString()}주 그대로${lvText(st) ? ' · ' + lvText(st) : ''}`);
+    }
+  }
+
   // 1) 걸려 있는 주문 확인 (규칙이 지워졌어도 주문은 끝까지 챙긴다)
   for (const [key, st] of Object.entries(S.rules)) {
     if (!st.ord) continue;
