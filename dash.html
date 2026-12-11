@@ -136,6 +136,7 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:11px;color:var(--dim)}
         <div><label>익절 (가격 또는 +%)</label><input id="sTp" type="text" placeholder="예: 36 또는 +5%"></div>
         <div><label>손절 (가격 또는 −%)</label><input id="sSl" type="text" placeholder="예: 30 또는 -3%"></div>
         <div><label>위아래 같은 % (넣으면 익절·손절 대신)</label><input id="sBoth" type="number" inputmode="decimal" step="0.01" placeholder="예: 0.1"></div>
+        <div><label>기준가 (비우면 평단)</label><div style="display:flex;gap:4px"><input id="sBase" type="number" inputmode="decimal" step="0.01" placeholder="평단"><button type="button" class="xb" style="width:auto;padding:0 8px;background:#1b2440;color:#9fb7ff" onclick="$('#sBase').value = ((window.__PX || {})[$('#sSym').value] || {}).last || ''; sOpts()">현재가</button></div></div>
       </div>
       <div class="ob" id="sOpts"></div>
       <div id="sPrev"></div>
@@ -200,7 +201,7 @@ function acctCard(title, a, px, extra) {
 }
 
 function render(j) {
-  const px = j.px || {}; const fx = j.fx || 1350;
+  const px = j.px || {}; const fx = j.fx || 1350; window.__PX = px; window.__HOLD = (j.acct1 || {}).hold || {};
   $('#at').textContent = '갱신 ' + new Date(j.at).toLocaleString('ko-KR', { hour12: false });
   $('#strip').innerHTML = ['SOXL', 'SOXS', 'QQQ'].map(s => {
     const q = px[s]; if (!q) return '';
@@ -428,7 +429,11 @@ function xLv(v, sign) {
 function sBuild() {
   const s = $('#sSym').value, q = Math.max(1, Math.trunc(+$('#sQty').value || 1));
   let tp = xLv($('#sTp').value, 1), sl = xLv($('#sSl').value, -1);
-  const both = Math.abs(parseFloat($('#sBoth').value)); if (both > 0) { tp = '+' + both + '%'; sl = '-' + both + '%'; }   // 평단 위아래 같은 %
+  const both = Math.abs(parseFloat($('#sBoth').value)), base = parseFloat($('#sBase').value);
+  if (both > 0) {   // 위아래 같은 % — 기준가를 넣으면 그 가격, 비우면 평단 기준
+    if (base > 0) { tp = (base * (1 + both / 100)).toFixed(2); sl = (base * (1 - both / 100)).toFixed(2); }
+    else { tp = '+' + both + '%'; sl = '-' + both + '%'; }
+  }
   if (!tp && !sl && !SOPT.EOD && !SOPT.PK) return '';
   let l = `${s} SELL ${q}`;
   if (tp) l += ' TP=' + tp; if (SOPT.PK) l += ` PEAK${$('#nTf').value}>${+$('#nPeak').value || 75}`; if (sl) l += ' SL=' + sl; if (SOPT.EOD) l += ' EOD';
@@ -437,9 +442,15 @@ function sBuild() {
 function sOpts() {
   $('#sOpts').innerHTML = [['PK', 'RSI 봉우리 익절 (위 봉·봉우리 RSI)'], ['EOD', '장 마감 정리']].map(([k, t]) => `<button class="${SOPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
   $('#sOpts').querySelectorAll('button').forEach(b => b.onclick = () => { SOPT[b.dataset.k] = !SOPT[b.dataset.k]; sOpts(); });
-  $('#sPrev').textContent = sBuild() || '익절이나 손절을 넣어주세요';
+  $('#sPrev').textContent = (sBuild() || '익절이나 손절을 넣어주세요') + bInfo();
 }
-['#sSym', '#sQty', '#sTp', '#sSl', '#sBoth'].forEach(s => $(s).addEventListener('input', sOpts));
+function bInfo() {   // 위아래 % 미리보기: 기준과 실제 라인
+  const both = Math.abs(parseFloat($('#sBoth').value)); if (!(both > 0)) return '';
+  const sym = $('#sSym').value, b = parseFloat($('#sBase').value), h = ((window.__HOLD || {})[sym] || {}).avg, base = b > 0 ? b : h;
+  if (!(base > 0)) return ' · 기준: 평단 (지금 보유 없음 — 기준가를 넣거나 [현재가])';
+  return ` · 기준 ${b > 0 ? '입력' : '평단'} ${base.toFixed(2)} → 익절 ${(base * (1 + both / 100)).toFixed(2)} / 손절 ${(base * (1 - both / 100)).toFixed(2)}`;
+}
+['#sSym', '#sQty', '#sTp', '#sSl', '#sBoth', '#sBase'].forEach(s => $(s).addEventListener('input', sOpts));
 opts(); sOpts();
 function addSell() {
   const l = sBuild(); if (!l) { pmsg('익절·손절·봉우리 중 하나를 넣어주세요', 1); return; }
