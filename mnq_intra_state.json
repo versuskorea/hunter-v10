@@ -3,7 +3,7 @@
  "qty": 0,
  "entry": null,
  "entry_t": null,
- "day": "2026-12-10",
+ "day": "2026-12-11",
  "done": [],
  "realized": 13636040.0,
  "trades": [
@@ -981,5 +981,5 @@
   }
  },
  "op": null,
- "skip_noted": "2026-12-07"
+ "skip_noted": "2026-12-11"
 }
