@@ -30,7 +30,7 @@
   const f2 = x => x == null || isNaN(x) ? '–' : Number(x).toFixed(2);
   const getPin = () => { try { return localStorage.getItem('dashPin') || sessionStorage.getItem('dashPin') || ''; } catch { return ''; } };
   let LINES = [], R = {}, BUSY = false, root = null, EDIT = null, EKIND = '', PXS = {}, HOLDS = {};   // EDIT = 고치는 중인 줄 (원문)
-  const OPT = { RTH: false, EOD: false, REPEAT: true, SKIP: true, BE: true, PK: true }, SOPT = { EOD: false, PK: false };
+  const OPT = { RTH: false, EOD: true, REPEAT: true, SKIP: true, BE: true, PK: true }, SOPT = { EOD: true, PK: false };   // 장 마감 정리 기본 켬 (12/14)
   const q = s => root.querySelector(s);
 
   function list() {
