@@ -293,6 +293,9 @@ export function decide(r, st, ctx) {
     const tr = trailStop(r, pk);
     if (tr && px <= tr) return { act: 'SELL', qty: held, kind: 'LIMIT', px: tick(Math.min(px, tr) * (1 - tight)), why: `트레일링 ${px} ≤ ${tr} (고점 ${pk})` };
     const ps = ctx.peakSig;
+    // 봉우리 익절은 평단 위(+0.1%)일 때만 — 손실 구간이면 이 봉우리는 넘기고 손절·익절선에 맡김
+    const pkRef = st.avg || (st.cost && st.bought ? st.cost / st.bought : null);
+    if (r.peak && ps && ps.fire && ps.id !== st.lastPeak && pkRef && tick(px * (1 - slip)) <= pkRef * 1.001) return { act: 'NONE', why: `봉우리 ${ps.max.toFixed(1)} 이지만 ${px} ≤ 평단 ${pkRef.toFixed(2)} → 안 팖`, peakId: ps.id };
     if (r.peak && ps && ps.fire && ps.id !== st.lastPeak) return { act: 'SELL', qty: held, kind: 'LIMIT', px: tick(px * (1 - slip)), why: `익절 ${r.peak.sec / 60}분 RSI 봉우리 ${ps.max.toFixed(1)} → ${ps.rsi.toFixed(1)}`, peakId: ps.id };
     return { act: 'NONE' };
   }
