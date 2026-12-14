@@ -355,7 +355,7 @@ function pitHist(mn, j) {
 }
 // ── 웅덩이 조작 ──
 let LINES = [], PIT_R = {}, PIT_BUSY = false;
-const OPT = { RTH: false, EOD: false, REPEAT: true, SKIP: true, BE: true, PK: true };
+const OPT = { RTH: false, EOD: true, REPEAT: true, SKIP: true, BE: true, PK: true };   // 장 마감 정리 기본 켬 (12/14: 하루 지나면 리셋)
 function pitLines() {
   const el = $('#pitLines'); if (!el) return;
   el.innerHTML = LINES.length ? LINES.map((l, i) => {
@@ -422,7 +422,7 @@ function opts() {
 function addLine() { const l = build(); if (!l) { pmsg('진입 가격을 넣어주세요', 1); return; } if (LINES.includes(l)) { pmsg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); pitSave('추가함'); }
 
 // ── 갖고 있는 주식 매도 줄: SELL 수량 TP= SL= (봇 MANUAL 문법, %는 평균단가 기준)
-let SOPT = { EOD: false, PK: false };
+let SOPT = { EOD: true, PK: false };
 function xLv(v, sign) {
   v = String(v || '').trim().replace(/\s/g, '').replace('−', '-'); if (!v) return '';
   if (v.endsWith('%')) { const n = Math.abs(parseFloat(v)); if (!(n > 0)) return ''; return (sign < 0 ? '-' : '+') + n + '%'; }
