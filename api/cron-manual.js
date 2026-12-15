@@ -153,6 +153,8 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
   S.mode = mode;
 
   const keys = new Set(rules.map(r => r.key));
+  // 꺼둔 줄(# …)은 멈춤: 기록을 지우지 않고 그대로 둔다 → 다시 켜면 이어서 (12/15)
+  const paused = new Set(String(vars.MANUAL || '').split('\n').map(l => l.trim()).filter(l => /^#/.test(l)).map(l => l.replace(/^#\s*/, '').replace(/#.*/, '').trim().replace(/\s+/g, ' ')).filter(Boolean));
   // 줄을 넣거나 지우면 텔레그램으로 확인
   const seenBefore = new Set(S.seen || Object.keys(S.rules));
   for (const r of rules) if (!seenBefore.has(r.key)) say.push(`📝 등록: ${r.key}\n   → ${r.side === 'SELL' ? '보유분 감시 시작' : r.pit ? `${r.pit.sec / 60}분 RSI ${r.pit.depth} 아래로 빠졌다가 30 위로 올라오면 매수` : '조건 대기'}`);
@@ -225,7 +227,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
     const sig = r => r && `${r.sym}|${r.side}|${r.qty}`;
     for (const r of rules) {
       if (S.rules[r.key]) continue;
-      const old = Object.entries(S.rules).find(([k, st]) => !keys.has(k) && !st.ord && ['hold', 'selling'].includes(st.st) && sig(st.rule) === sig(r));
+      const old = Object.entries(S.rules).find(([k, st]) => !keys.has(k) && !paused.has(k) && !st.ord && ['hold', 'selling'].includes(st.st) && sig(st.rule) === sig(r));
       if (!old) continue;
       const [ok, st] = old;
       delete S.rules[ok]; S.rules[r.key] = st; st.rule = r; st.exiting = null;
@@ -358,7 +360,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
   }
 
   // 2) 지워진 규칙 정리
-  for (const k of Object.keys(S.rules)) if (!keys.has(k) && !S.rules[k].ord) delete S.rules[k];
+  for (const k of Object.keys(S.rules)) if (!keys.has(k) && !paused.has(k) && !S.rules[k].ord) delete S.rules[k];
 
   // 3) 새 판단
   if (sessionOn) {
