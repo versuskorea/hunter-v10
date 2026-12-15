@@ -139,7 +139,7 @@ label{font-size:13px;color:var(--dim)}
 <script>
 const $ = s => document.querySelector(s);
 let pin = (() => { try { return localStorage.getItem('dashPin') || sessionStorage.getItem('dashPin') || ''; } catch { return ''; } })();
-let V = {}, LINES = [], OPT = { RTH: true, EOD: false, REPEAT: true };
+let V = {}, LINES = [], OPT = { RTH: true, EOD: false, REPEAT: false };
 // ── 앱 알림 (웹 푸시) ──
 async function pushReg() {
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) throw new Error('이 화면에선 앱 알림을 못 켜요 — 홈 화면에 추가한 HUNTER 앱에서 열어 주세요');
@@ -284,7 +284,7 @@ function build() {
   return l;
 }
 function opts() {
-  $('#nOpts').innerHTML = [['RTH', '정규장만'], ['EOD', '장 마감 정리'], ['REPEAT', '매일 반복']].map(([k, t]) => `<button class="${OPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
+  $('#nOpts').innerHTML = [['RTH', '정규장만'], ['EOD', '장 마감 정리']].map(([k, t]) => `<button class="${OPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
   $('#nOpts').querySelectorAll('button').forEach(b => b.onclick = () => { OPT[b.dataset.k] = !OPT[b.dataset.k]; opts(); });
   $('#nPrev').textContent = build();
 }
