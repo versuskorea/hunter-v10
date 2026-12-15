@@ -30,7 +30,7 @@
   const f2 = x => x == null || isNaN(x) ? '–' : Number(x).toFixed(2);
   const getPin = () => { try { return localStorage.getItem('dashPin') || sessionStorage.getItem('dashPin') || ''; } catch { return ''; } };
   let LINES = [], R = {}, BUSY = false, root = null, EDIT = null, EKIND = '', PXS = {}, HOLDS = {};   // EDIT = 고치는 중인 줄 (원문)
-  const OPT = { RTH: false, EOD: true, REPEAT: true, SKIP: true, BE: true, PK: true }, SOPT = { EOD: true, PK: false };   // 장 마감 정리 기본 켬 (12/14)
+  const OPT = { RTH: false, EOD: true, REPEAT: true, SKIP: true, BE: true, PK: true, HS: true }, SOPT = { EOD: true, PK: false };   // 장 마감 정리 기본 켬 (12/14)
   const q = s => root.querySelector(s);
 
   function list() {
@@ -66,12 +66,15 @@
     if (m2) {   // 바로 / 가격 이하 매수 + 봉우리 익절
       q('#nSym').value = m2[1].toUpperCase(); q('#nQty').value = m2[2]; q('#nEnt').value = m2[4] ? 'IF' : 'NOW'; q('#nPx').value = m2[4] || ''; OPT.PK = !!m2[5]; if (m2[5]) { q('#nTf').value = m2[5].toUpperCase(); q('#nPeak').value = m2[6]; }
       const sl = t.match(/SL=(\S+)/i); q('#nSl').value = sl ? sl[1] : '';
+      const tb = t.match(/TP=\+([\d.]+)%/i), sb = t.match(/SL=-([\d.]+)%/i);   // 위아래 같은 % 줄이면 그 값, 아니면 비움 (12/15)
+      q('#nBoth').value = tb && sb && tb[1] === sb[1] ? tb[1] : ''; if (q('#nBoth').value) q('#nSl').value = '';
     }
     if (m) { q('#nEnt').value = 'PIT'; q('#nSl').value = ''; q('#nPx').value = ''; }
     if (m || m2) {
       if (m) { q('#nSym').value = m[1].toUpperCase(); q('#nTf').value = m[3].toUpperCase(); q('#nQty').value = m[2]; q('#nPit').value = m[4]; q('#nPeak').value = m[5]; }
       const h = t.match(/HALF=R([\d.]+)/i), r = t.match(/RISK=([\d.]+)/i);
       q('#nHalf').value = h ? h[1] : 0; q('#nRisk').value = r ? r[1] : 0;
+      OPT.HS = /\bHSL=R/i.test(t);
       OPT.RTH = /\bRTH\b/i.test(t); OPT.EOD = /\bEOD\b/i.test(t); OPT.REPEAT = /\bREPEAT\b/i.test(t); OPT.SKIP = !/\bNARROW\b/i.test(t);
       opts(); setEdit(l, 'b'); q('#nAdd').scrollIntoView({ block: 'center', behavior: 'smooth' });
       msg('아래 칸에서 고친 뒤 “이 줄 고치기”를 누르세요'); return;
@@ -131,13 +134,13 @@
       if (!(bth > 0) && !sl) return '';   // 손절 없는 매수 줄 금지 (12/15)
     }
     const hasSl = ent === 'PIT' || !!sl || bth > 0;
-    if (h > 0 && hasSl) l += ` HALF=R${h}${OPT.BE ? 'BE' : ''}`;
+    if (h > 0 && hasSl) l += ` HALF=R${h}${OPT.BE ? 'BE' : ''}${OPT.HS ? ' HSL=R' + h : ''}`;   // HSL: −hR 에서 절반 손절 (12/15)
     if (OPT.EOD) l += ' EOD'; if (OPT.RTH) l += ' RTH';
     if (r > 0 && hasSl) l += ` RISK=${r}`; if (OPT.REPEAT && ent === 'PIT') l += ' REPEAT'; if (!OPT.SKIP && ent === 'PIT') l += ' NARROW';
     return l;
   }
   function opts() {
-    q('#nOpts').innerHTML = [['RTH', '정규장만'], ['EOD', '장 마감 정리'], ['REPEAT', '매일 반복'], ['SKIP', '좁은 손절(1%↓) 건너뛰기'], ['BE', '절반 익절 뒤 본전 손절'], ['PK', '봉우리 익절 (바로·가격)']].map(([k, t]) => `<button class="${OPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
+    q('#nOpts').innerHTML = [['RTH', '정규장만'], ['EOD', '장 마감 정리'], ['REPEAT', '매일 반복'], ['SKIP', '좁은 손절(1%↓) 건너뛰기'], ['BE', '절반 익절 뒤 본전 손절'], ['HS', '절반 손절 (−R)'], ['PK', '봉우리 익절 (바로·가격)']].map(([k, t]) => `<button class="${OPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
     q('#nOpts').querySelectorAll('button').forEach(b => b.onclick = () => { OPT[b.dataset.k] = !OPT[b.dataset.k]; opts(); });
     q('#nPrev').textContent = build() || '진입 가격·손절(또는 위아래 %)을 넣어주세요';
   }
@@ -187,11 +190,11 @@ function bInfo() {   // 위아래 % 미리보기: 기준과 실제 라인
 <div><label>종목</label>${sel('nSym', '<option>SOXL</option><option>SOXS</option>')}</div>
 <div><label>진입</label>${sel('nEnt', '<option value="PIT">웅덩이</option><option value="NOW">바로 매수</option><option value="IF">가격 이하</option>')}</div>
 <div><label>진입가 (가격 이하)</label><input id="nPx" type="number" inputmode="decimal" step="0.01" placeholder="예: 29.5"></div>
-<div><label>위아래 % (바로·가격: 체결가 기준 익절·손절)</label><input id="nBoth" type="number" inputmode="decimal" step="0.01" placeholder="예: 0.5"></div>
+<div><label>위아래 % (바로·가격: 체결가 기준 익절·손절)</label><input id="nBoth" type="number" inputmode="decimal" step="0.01" placeholder="예: 0.5" value="0.5"></div>
 <div><label>손절 (웅덩이 아닐 때)</label><input id="nSl" type="text" placeholder="예: 28.8 또는 -3%"></div>
 <div><label>봉</label>${sel('nTf', '<option value="1M">1분봉</option><option value="3M">3분봉</option><option value="5M">5분봉</option>')}</div>
 <div><label>최대 수량</label>${inp('nQty', 1000)}</div>
-<div><label>RISK ($)</label>${inp('nRisk', 700)}</div>
+<div><label>RISK ($)</label>${inp('nRisk', 500)}</div>
 <div><label>절반 익절 (R)</label><input id="nHalf" type="number" inputmode="decimal" step="0.1" value="0.5"></div>
 <div><label>웅덩이 RSI (이 아래)</label>${inp('nPit', 25)}</div>
 <div><label>봉우리 RSI (이 위)</label>${inp('nPeak', 75)}</div>
