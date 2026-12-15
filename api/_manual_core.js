@@ -86,6 +86,7 @@ export function parseRules(text, year) {
     const err = m => { errors.push(`${m}: ${line}`); bad = true; };
     if (side === 'BUY' && !r.cond) err('매수 조건(IF/AT/NOW/PIT) 없음');
     if (side === 'SELL' && !(r.tp || r.sl || r.exp || r.eod || r.trail || r.peak)) err('매도 조건(TP/SL/TRAIL/PEAK/EXP) 없음');
+    if (side === 'BUY' && !r.sl) err('손절(SL) 없는 매수 줄은 못 씀 — SL=가격/−%/LOW 를 넣어주세요');   // 12/15
     if (r.peak && !(r.peak.height > 70 && r.peak.height < 100)) err('PEAK 높이는 71~99');
     if (r.trail && !(r.trail.v > 0 && (r.trail.k === 'abs' || r.trail.v < 50))) err('TRAIL 값이 이상함');
     if (r.sl && r.sl.k === 'low' && !r.pit) err('SL=LOW 는 PIT 와 함께');
