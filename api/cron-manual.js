@@ -245,6 +245,17 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
     }
   }
 
+  // 0) 체결가 0으로 남은 기록 고치기 (12/15 MOC @0.00 오류): MOC면 그날 종가, 아니면 현재가
+  for (const x of S.trades || []) {
+    if (x.px > 0 || x.pxFixed) continue;
+    try {
+      const md = (String(x.why || '').match(/(\d{4}-\d{2}-\d{2}) MOC/) || [])[1];
+      let p = null;
+      if (md) { const b = (await getDays(x.sym)).find(b => b.date === md); p = b && b.c; }
+      if (!(p > 0)) p = await getPx(x.sym);
+      if (p > 0) { x.px = p; x.pnl = x.ref ? x.qty * (p - x.ref) : null; x.pxFixed = 1; say.push(`🛠 ${x.sym} ${x.qty}주 기록 체결가 0 → ${fmt(p)} 로 고침 · 손익 ${x.pnl != null ? Math.round(x.pnl) : '-'}`); }
+    } catch (e) { log.push(`체결가 0 기록 고치기 실패 ${e.message}`); }
+  }
   // 1) 걸려 있는 주문 확인 (규칙이 지워졌어도 주문은 끝까지 챙긴다)
   for (const [key, st] of Object.entries(S.rules)) {
     if (!st.ord) continue;
@@ -282,6 +293,8 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
       }
     }
     if (!finished) continue;
+    // 체결가를 못 받은 경우(MOC px 0, 내역 사라짐 등) 0으로 기록되지 않게 현재가로 대신 (12/15 @0.00 오류)
+    if (!(avg > 0)) { try { avg = await getPx(r.sym); say.push(`⚠️ ${r.sym} #${o.no} 체결가 못 받음 → 현재가 ${fmt(avg)}로 기록. 앱 체결가 확인 부탁`); } catch { /* 아래에서 0 방지 */ } }
     // 주문 마감 반영
     const prevFilled = o.counted || 0;
     const add = filled - prevFilled;
@@ -485,10 +498,19 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
   if (!paper && sessionOn && fastSec > 0) {
     const slOf = (r, st) => st.slPx ?? (r.sl && r.sl.k === 'abs' ? r.sl.v : null);
     const watch = () => rules.filter(r => { const st = S.rules[r.key]; return st && st.st === 'hold' && !st.ord && slOf(r, st) && !(r.rth && clk.session !== 'regular'); });
+    // 방금 낸 주문도 몇 초마다 체결 조회 → 다 체결되면 바로 다시 돌려 반영 (다음 분까지 안 기다림, 12/14)
+    const pend = () => Object.values(S.rules).filter(st => st.ord && !st.ord.paper && st.ord.no && st.ord.kind !== 'MOC');
     const until = now.getTime() + 36000;
     let chkAt = Date.now();
-    while (watch().length && Date.now() + fastSec * 1000 < until) {
+    while ((watch().length || pend().length) && Date.now() + fastSec * 1000 < until) {
       await new Promise(res => setTimeout(res, fastSec * 1000));
+      if (pend().length) {
+        try {
+          const rows = await broker.ordersToday();
+          const hit = pend().some(st => { const row = rows.find(x => String(x.oder_no) === String(st.ord.no) && String(x.oder_rctf_cncl_cls_code || '0') === '0'); return row && Number(row.cntg_qty || 0) >= st.ord.qty; });
+          if (hit) { S.rerun = 1; break; }
+        } catch { /* 다음에 */ }
+      }
       // 손절 감시 중에 새 줄이 저장되면(바로 매수 등) 감시를 끝내고 바로 다시 돌게 한다 (12/12)
       if (Date.now() - chkAt > 3000) {
         chkAt = Date.now();
