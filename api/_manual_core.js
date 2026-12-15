@@ -43,7 +43,7 @@ export function parseRules(text, year) {
     if (!/^[A-Z]{1,6}$/.test(sym) || !['BUY', 'SELL'].includes(side) || !(qty > 0)) {
       errors.push(`형식 오류: ${line}`); continue;
     }
-    const r = { key: line, sym, side, qty, cond: null, tp: null, sl: null, exp: null, at: null, pit: null, trend: null, rth: false, repeat: false, eod: false, risk: null, trail: null, peak: null, half: null };
+    const r = { key: line, sym, side, qty, cond: null, tp: null, sl: null, exp: null, at: null, pit: null, trend: null, rth: false, repeat: false, eod: false, risk: null, trail: null, peak: null, half: null, hsl: null };
     let bad = false;
     for (let i = 3; i < t.length; i++) {
       const w = t[i].toUpperCase();
@@ -70,6 +70,7 @@ export function parseRules(text, year) {
       else if ((m = w.match(new RegExp(`^TP=\\+${N}%$`)))) r.tp = { k: 'pct', v: Number(m[1]) };
       else if ((m = w.match(new RegExp(`^TP=R${N}$`)))) r.tp = { k: 'R', v: Number(m[1]) };
       else if ((m = w.match(new RegExp(`^HALF=R${N}(BE)?$`)))) { r.half = Number(m[1]); r.halfBE = !!m[2]; }
+      else if ((m = w.match(new RegExp(`^HSL=R${N}$`)))) r.hsl = Number(m[1]);   // 절반 손절 −xR (12/15)
       else if ((m = w.match(new RegExp(`^SL=${N}$`)))) r.sl = { k: 'abs', v: Number(m[1]) };
       else if ((m = w.match(new RegExp(`^SL=-${N}%$`)))) r.sl = { k: 'pct', v: -Number(m[1]) };
       else if (w === 'SL=LOW') r.sl = { k: 'low' };
@@ -290,6 +291,7 @@ export function decide(r, st, ctx) {
     if (tp && px >= tp) return { act: 'SELL', qty: held, kind: 'LIMIT', px: tick(px * (1 - slip)), why: `익절 ${px} ≥ ${tp}` };
     if (r.half && st.halfPx && !st.halfDone && px >= st.halfPx) return { act: 'SELL', qty: held >= 2 ? Math.floor(held / 2) : held, kind: 'LIMIT', px: tick(px * (1 - slip)), why: `절반 매도 +${r.half}R ${px} ≥ ${st.halfPx}`, half: true };
     if (sl && px <= sl) return { act: 'SELL', qty: held, kind: 'LIMIT', px: tick(Math.min(px, sl) * (1 - tight)), why: `${st.halfDone && st.avg && sl >= st.avg ? '본전익절' : '손절'} ${px} ≤ ${sl}` };
+    if (r.hsl && st.hslPx && !st.halfDone && px <= st.hslPx) return { act: 'SELL', qty: held >= 2 ? Math.floor(held / 2) : held, kind: 'LIMIT', px: tick(Math.min(px, st.hslPx) * (1 - tight)), why: `절반 손절 −${r.hsl}R ${px} ≤ ${st.hslPx}`, half: true, hsl: true };
     const pk = Math.max(st.peak || px, px);
     const tr = trailStop(r, pk);
     if (tr && px <= tr) return { act: 'SELL', qty: held, kind: 'LIMIT', px: tick(Math.min(px, tr) * (1 - tight)), why: `트레일링 ${px} ≤ ${tr} (고점 ${pk})` };
