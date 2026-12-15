@@ -36,13 +36,13 @@
   function list() {
     const el = q('.lines');
     el.innerHTML = LINES.length ? LINES.map((l, i) => {
-      const off = l.startsWith('#'), t = off ? l.replace(/^#\s*/, '') : l, s = R[l] || {};
+      const off = l.startsWith('#'), t = off ? l.replace(/^#\s*/, '').trim() : l, s = R[t] || R[l] || {};
       const held = (s.bought || 0) - (s.sold || 0);
-      const lab = off ? '꺼짐' : s.st === 'hold' ? `보유 ${held.toLocaleString()}주` : s.st === 'done' ? '끝' : (s.st || '대기');
+      const lab = off ? `⏸ 멈춤${s.st === 'hold' ? ' · ' + held.toLocaleString() + '주' : ''}` : s.st === 'hold' ? `보유 ${held.toLocaleString()}주` : s.st === 'done' ? '끝' : (s.st || '대기');
       const det = s.st === 'hold' ? `<div class="ds">평단 ${f2(s.avg)} · ${s.halfDone ? '본전 익절선' : '손절'} ${f2(s.slPx)}${s.halfPx && !s.halfDone ? ' · 절반 ' + f2(s.halfPx) : ''}${s.hslPx && !s.halfDone ? ' · 절반손절 ' + f2(s.hslPx) : ''}${s.tpPx ? ' · 익절 ' + f2(s.tpPx) : ''}</div>${pnl(s, t)}` : s.st === 'done' ? pnl(s, t) : '';
       return `<div class="pl ${off ? 'off' : ''}"><button class="sw ${off ? '' : 'on'}" data-tog="${i}" aria-label="켜기/끄기"></button><div class="t">${esc(t)}${det}</div><span class="pst ${s.st === 'hold' ? 'up' : ''}">${esc(lab)}</span><button class="eb" data-ed="${i}" aria-label="고치기">✎</button><button class="xb" data-del="${i}" aria-label="지우기">✕</button></div>`;
     }).join('') : '<div class="none">등록된 줄 없음</div>';
-    el.querySelectorAll('[data-tog]').forEach(b => b.onclick = () => { const i = +b.dataset.tog, l = LINES[i]; LINES[i] = l.startsWith('#') ? l.replace(/^#\s*/, '') : '# ' + l; save(LINES[i].startsWith('#') ? '끔' : '켬'); });
+    el.querySelectorAll('[data-tog]').forEach(b => b.onclick = () => { const i = +b.dataset.tog, l = LINES[i]; LINES[i] = l.startsWith('#') ? l.replace(/^#\s*/, '') : '# ' + l; save(LINES[i].startsWith('#') ? '멈춤 (기록 유지)' : '다시 켬'); });
     el.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => edit(+b.dataset.ed));
     el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const i = +b.dataset.del; if (!confirm('이 줄을 지울까요?\n' + LINES[i])) return; LINES.splice(i, 1); save('지움'); });
     const c = document.getElementById('ptCount'); if (c) c.textContent = LINES.length + '줄';
