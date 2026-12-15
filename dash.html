@@ -116,11 +116,11 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:11px;color:var(--dim)}
         <div><label>종목</label><select id="nSym"><option>SOXL</option><option>SOXS</option></select></div>
         <div><label>진입</label><select id="nEnt"><option value="PIT">웅덩이</option><option value="NOW">바로 매수</option><option value="IF">가격 이하</option></select></div>
         <div><label>진입가 (가격 이하)</label><input id="nPx" type="number" inputmode="decimal" step="0.01" placeholder="예: 29.5"></div>
-        <div><label>위아래 % (바로·가격: 체결가 기준 익절·손절)</label><input id="nBoth" type="number" inputmode="decimal" step="0.01" placeholder="예: 0.5"></div>
+        <div><label>위아래 % (바로·가격: 체결가 기준 익절·손절)</label><input id="nBoth" type="number" inputmode="decimal" step="0.01" placeholder="예: 0.5" value="0.5"></div>
         <div><label>손절 (웅덩이 아닐 때)</label><input id="nSl" type="text" placeholder="예: 28.8 또는 -3%"></div>
         <div><label>봉</label><select id="nTf"><option value="1M">1분봉</option><option value="3M">3분봉</option><option value="5M">5분봉</option></select></div>
         <div><label>최대 수량</label><input id="nQty" type="number" inputmode="numeric" value="1000"></div>
-        <div><label>RISK ($)</label><input id="nRisk" type="number" inputmode="numeric" value="700"></div>
+        <div><label>RISK ($)</label><input id="nRisk" type="number" inputmode="numeric" value="500"></div>
         <div><label>절반 익절 (R)</label><input id="nHalf" type="number" inputmode="decimal" step="0.1" value="0.5"></div>
         <div><label>웅덩이 RSI (이 아래)</label><input id="nPit" type="number" inputmode="numeric" value="25"></div>
         <div><label>봉우리 RSI (이 위)</label><input id="nPeak" type="number" inputmode="numeric" value="75"></div>
@@ -355,7 +355,7 @@ function pitHist(mn, j) {
 }
 // ── 웅덩이 조작 ──
 let LINES = [], PIT_R = {}, PIT_BUSY = false;
-const OPT = { RTH: false, EOD: true, REPEAT: true, SKIP: true, BE: true, PK: true };   // 장 마감 정리 기본 켬 (12/14: 하루 지나면 리셋)
+const OPT = { RTH: false, EOD: true, REPEAT: true, SKIP: true, BE: true, PK: true, HS: true };   // 장 마감 정리 기본 켬 (12/14: 하루 지나면 리셋)
 function pitLines() {
   const el = $('#pitLines'); if (!el) return;
   el.innerHTML = LINES.length ? LINES.map((l, i) => {
@@ -406,20 +406,21 @@ function build() {
     l = `${s} BUY ${q} ${ent === 'IF' ? 'IF<=' + px : 'NOW'}`;
     if (OPT.PK) l += ` PEAK${tf}>${pk}`;
     if (bth > 0) l += ` TP=+${bth}% SL=-${bth}%`; else if (sl) l += ' SL=' + sl;
+    if (!(bth > 0) && !sl) return '';   // 손절 없는 매수 줄 금지 (12/15)
   }
   const hasSl = ent === 'PIT' || !!sl || bth > 0;
-  if (h > 0 && hasSl) l += ` HALF=R${h}${OPT.BE ? 'BE' : ''}`;
+  if (h > 0 && hasSl) l += ` HALF=R${h}${OPT.BE ? 'BE' : ''}${OPT.HS ? ' HSL=R' + h : ''}`;   // HSL: −hR 에서 절반 손절 (12/15)
   if (OPT.EOD) l += ' EOD'; if (OPT.RTH) l += ' RTH';
   if (r > 0 && hasSl) l += ` RISK=${r}`; if (OPT.REPEAT && ent === 'PIT') l += ' REPEAT'; if (!OPT.SKIP && ent === 'PIT') l += ' NARROW';
   return l;
 }
 function opts() {
-  $('#nOpts').innerHTML = [['RTH', '정규장만'], ['EOD', '장 마감 정리'], ['REPEAT', '매일 반복'], ['SKIP', '좁은 손절(1%↓) 건너뛰기'], ['BE', '절반 익절 뒤 본전 손절'], ['PK', '봉우리 익절 (바로·가격)']].map(([k, t]) => `<button class="${OPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
+  $('#nOpts').innerHTML = [['RTH', '정규장만'], ['EOD', '장 마감 정리'], ['REPEAT', '매일 반복'], ['SKIP', '좁은 손절(1%↓) 건너뛰기'], ['BE', '절반 익절 뒤 본전 손절'], ['HS', '절반 손절 (−R)'], ['PK', '봉우리 익절 (바로·가격)']].map(([k, t]) => `<button class="${OPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
   $('#nOpts').querySelectorAll('button').forEach(b => b.onclick = () => { OPT[b.dataset.k] = !OPT[b.dataset.k]; opts(); });
-  $('#nPrev').textContent = build() || '진입 가격을 넣어주세요';
+  $('#nPrev').textContent = build() || '진입 가격·손절(또는 위아래 %)을 넣어주세요';
 }
-['#nSym', '#nEnt', '#nPx', '#nBoth', '#nSl', '#nTf', '#nQty', '#nRisk', '#nHalf', '#nPit', '#nPeak'].forEach(s => $(s).addEventListener('input', () => { $('#nPrev').textContent = build() || '진입 가격을 넣어주세요'; if (typeof sOpts === 'function' && $('#sOpts')) $('#sPrev').textContent = sBuild() || '익절이나 손절을 넣어주세요'; }));
-function addLine() { const l = build(); if (!l) { pmsg('진입 가격을 넣어주세요', 1); return; } if (LINES.includes(l)) { pmsg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); pitSave('추가함'); }
+['#nSym', '#nEnt', '#nPx', '#nBoth', '#nSl', '#nTf', '#nQty', '#nRisk', '#nHalf', '#nPit', '#nPeak'].forEach(s => $(s).addEventListener('input', () => { $('#nPrev').textContent = build() || '진입 가격·손절(또는 위아래 %)을 넣어주세요'; if (typeof sOpts === 'function' && $('#sOpts')) $('#sPrev').textContent = sBuild() || '익절이나 손절을 넣어주세요'; }));
+function addLine() { const l = build(); if (!l) { pmsg('진입 가격·손절(또는 위아래 %)을 넣어주세요', 1); return; } if (LINES.includes(l)) { pmsg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); pitSave('추가함'); }
 
 // ── 갖고 있는 주식 매도 줄: SELL 수량 TP= SL= (봇 MANUAL 문법, %는 평균단가 기준)
 let SOPT = { EOD: true, PK: false };
