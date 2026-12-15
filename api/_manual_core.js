@@ -86,7 +86,8 @@ export function parseRules(text, year) {
     if (bad) continue;
     const err = m => { errors.push(`${m}: ${line}`); bad = true; };
     if (side === 'BUY' && !r.cond) err('매수 조건(IF/AT/NOW/PIT) 없음');
-    if (side === 'SELL' && !(r.tp || r.sl || r.exp || r.eod || r.trail || r.peak)) err('매도 조건(TP/SL/TRAIL/PEAK/EXP) 없음');
+    if (side === 'SELL' && !(r.tp || r.sl || r.exp || r.eod || r.trail || r.peak || (r.cond && r.cond.op === 'NOW'))) err('매도 조건(TP/SL/TRAIL/PEAK/EXP/NOW) 없음');
+    if (side === 'SELL' && r.cond && r.cond.op !== 'NOW') err('SELL 에는 NOW 만 (IF/AT/PIT 못 씀)');
     if (side === 'BUY' && !r.sl) err('손절(SL) 없는 매수 줄은 못 씀 — SL=가격/−%/LOW 를 넣어주세요');   // 12/15
     if (r.peak && !(r.peak.height > 70 && r.peak.height < 100)) err('PEAK 높이는 71~99');
     if (r.trail && !(r.trail.v > 0 && (r.trail.k === 'abs' || r.trail.v < 50))) err('TRAIL 값이 이상함');
@@ -281,6 +282,7 @@ export function decide(r, st, ctx) {
   if (st.st === 'hold') {
     if (held <= 0) return { act: 'DONE' };
     const tight = ctx.stopTight ?? stopSlip; // 손절은 손절가 바로 아래 지정가 (급락 때 덜 밀리게)
+    if (r.side === 'SELL' && r.cond && r.cond.op === 'NOW') return { act: 'SELL', qty: held, kind: 'LIMIT', px: tick(px * (1 - slip)), why: `즉시 매도 ${px}` };   // 매도 줄 NOW (12/15)
     if (st.exiting) return { act: 'SELL', qty: held, kind: 'LIMIT', px: tick(px * (1 - (ctx.stopTight != null ? Math.max(tight, 0.005) : stopSlip))), why: `${st.exiting} (이어서)` };
     if (exp && (expPassed || (expToday && closing))) {
       if (expToday && clk.session === 'regular' && clk.et.min < 15 * 60 + 50) return { act: 'SELL', qty: held, kind: 'MOC', px: 0, why: `만기 ${exp} MOC` };
