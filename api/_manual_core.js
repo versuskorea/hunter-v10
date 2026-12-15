@@ -214,7 +214,7 @@ export function levels(r, entry, pitLow) {
     if (sl !== null) sl = tick(sl);
   }
   if (r.tp) {
-    if (r.tp.k === 'abs') tp = r.tp.v;
+    if (r.tp.k === 'abs') tp = r.tp.v < entry * 0.5 ? entry * (1 + r.tp.v / 100) : r.tp.v;   // TP=1 처럼 너무 작은 가격은 %로 (바로 팔림 방지, 12/15)
     else if (r.tp.k === 'pct') tp = entry * (1 + r.tp.v / 100);
     else if (r.tp.k === 'R' && sl !== null && sl < entry) tp = entry + r.tp.v * (entry - sl);
   }
