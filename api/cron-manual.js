@@ -337,7 +337,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
         st.proceeds = (st.proceeds || 0) + add * avg;
         if (r.sym === 'SOXL') extraDelta -= add;
         if (o.half && !st.halfDone) {
-          st.halfDone = 1;
+          st.halfDone = 1; if (/^절반/.test(st.exiting || '')) st.exiting = null;
           if (o.hsl) { st.hslDone = 1; say.push(`↘ ${r.sym} 절반 손절 → 나머지 손절은 그대로 ${st.slPx ? fmt(st.slPx) : ''}`); }
           else if (r.halfBE) {
             const be = tick((st.avg || avg) * 1.001);
@@ -475,9 +475,9 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
           if (sellable <= 0) { if (!st.sellWarned) say.push(`⚠️ ${r.sym} 매도 보류: 매도가능 0주`); st.sellWarned = 1; continue; }
           qty = sellable;
         }
-        if (/익절|손절|만기/.test(d.why) && !st.exiting) st.exiting = d.why.replace(/ .*/, '');
+        if (/익절|손절|만기/.test(d.why) && !d.half && !st.exiting) st.exiting = d.why.replace(/ .*/, '');   // 절반 주문은 이어서 전량 매도 금지 (12/15)
       }
-      if (d.act === 'SELL' && paper && /익절|손절|만기/.test(d.why) && !st.exiting) st.exiting = d.why.replace(/ .*/, '');
+      if (d.act === 'SELL' && paper && /익절|손절|만기/.test(d.why) && !d.half && !st.exiting) st.exiting = d.why.replace(/ .*/, '');
 
       const side = d.act;
       const ord = { side, qty, kind: d.kind, px: d.px, why: d.why, at: now.getTime(), base: h ? h.qty : 0, counted: 0, want: (st.bought || 0) + qty, sigId: d.sigId || null, half: !!d.half, hsl: !!d.hsl };
