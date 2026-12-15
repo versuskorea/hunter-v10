@@ -128,6 +128,7 @@
       l = `${s} BUY ${n} ${ent === 'IF' ? 'IF<=' + px : 'NOW'}`;
       if (OPT.PK) l += ` PEAK${tf}>${pk}`;
       if (bth > 0) l += ` TP=+${bth}% SL=-${bth}%`; else if (sl) l += ' SL=' + sl;
+      if (!(bth > 0) && !sl) return '';   // 손절 없는 매수 줄 금지 (12/15)
     }
     const hasSl = ent === 'PIT' || !!sl || bth > 0;
     if (h > 0 && hasSl) l += ` HALF=R${h}${OPT.BE ? 'BE' : ''}`;
@@ -138,7 +139,7 @@
   function opts() {
     q('#nOpts').innerHTML = [['RTH', '정규장만'], ['EOD', '장 마감 정리'], ['REPEAT', '매일 반복'], ['SKIP', '좁은 손절(1%↓) 건너뛰기'], ['BE', '절반 익절 뒤 본전 손절'], ['PK', '봉우리 익절 (바로·가격)']].map(([k, t]) => `<button class="${OPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
     q('#nOpts').querySelectorAll('button').forEach(b => b.onclick = () => { OPT[b.dataset.k] = !OPT[b.dataset.k]; opts(); });
-    q('#nPrev').textContent = build() || '진입 가격을 넣어주세요';
+    q('#nPrev').textContent = build() || '진입 가격·손절(또는 위아래 %)을 넣어주세요';
   }
   function xLv(v, sign) {
     v = String(v || '').trim().replace(/\s/g, '').replace('−', '-'); if (!v) return '';
@@ -204,11 +205,11 @@ function bInfo() {   // 위아래 % 미리보기: 기준과 실제 라인
 <div><label>기준가 (비우면 평단)</label><div style="display:flex;gap:4px"><input id="sBase" type="number" inputmode="decimal" step="0.01" placeholder="평단"><button type="button" id="sNow" class="eb" style="width:auto;padding:0 8px">현재가</button></div></div>
 </div><div class="ob" id="sOpts"></div><div class="pv" id="sPrev"></div><button class="btn" id="sAdd">＋ 매도 줄 추가 (바로 저장)</button><button class="ecx" id="sCx" style="display:none">고치기 취소</button></div>
 <div class="msg"></div>`;
-    ['#nSym', '#nEnt', '#nPx', '#nBoth', '#nSl', '#nTf', '#nQty', '#nRisk', '#nHalf', '#nPit', '#nPeak'].forEach(s => q(s).addEventListener('input', () => { q('#nPrev').textContent = build() || '진입 가격을 넣어주세요'; q('#sPrev').textContent = sBuild() || '익절이나 손절을 넣어주세요'; }));
+    ['#nSym', '#nEnt', '#nPx', '#nBoth', '#nSl', '#nTf', '#nQty', '#nRisk', '#nHalf', '#nPit', '#nPeak'].forEach(s => q(s).addEventListener('input', () => { q('#nPrev').textContent = build() || '진입 가격·손절(또는 위아래 %)을 넣어주세요'; q('#sPrev').textContent = sBuild() || '익절이나 손절을 넣어주세요'; }));
     ['#sSym', '#sQty', '#sTp', '#sSl', '#sBoth', '#sBase'].forEach(s => q(s).addEventListener('input', sOpts));
     q('#sNow').onclick = () => { q('#sBase').value = (PXS[q('#sSym').value] || {}).last || ''; sOpts(); };
     q('#nCx').onclick = q('#sCx').onclick = () => { setEdit(null); msg('고치기 취소'); };
-    q('#nAdd').onclick = () => { const l = build(); if (!l) { msg('진입 가격을 넣어주세요', 1); return; } if (commit(l, 'b')) return; if (LINES.includes(l)) { msg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); save('추가함'); };
+    q('#nAdd').onclick = () => { const l = build(); if (!l) { msg('진입 가격·손절(또는 위아래 %)을 넣어주세요', 1); return; } if (commit(l, 'b')) return; if (LINES.includes(l)) { msg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); save('추가함'); };
     q('#sAdd').onclick = () => { const l = sBuild(); if (!l) { msg('익절·손절·봉우리 중 하나를 넣어주세요', 1); return; } if (commit(l, 's')) return; if (LINES.includes(l)) { msg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); save('매도 줄 추가함'); };
     opts(); sOpts(); refresh();
     const mn = manual || {}; R = (mn.raw && mn.raw.rules) || {}; LINES = (mn.lines || []).slice(); list();
