@@ -39,13 +39,21 @@
       const off = l.startsWith('#'), t = off ? l.replace(/^#\s*/, '') : l, s = R[l] || {};
       const held = (s.bought || 0) - (s.sold || 0);
       const lab = off ? '꺼짐' : s.st === 'hold' ? `보유 ${held.toLocaleString()}주` : s.st === 'done' ? '끝' : (s.st || '대기');
-      const det = s.st === 'hold' ? `<div class="ds">평단 ${f2(s.avg)} · ${s.halfDone ? '본전 익절선' : '손절'} ${f2(s.slPx)}${s.halfPx && !s.halfDone ? ' · 절반 ' + f2(s.halfPx) : ''}${s.tpPx ? ' · 익절 ' + f2(s.tpPx) : ''}</div>` : '';
+      const det = s.st === 'hold' ? `<div class="ds">평단 ${f2(s.avg)} · ${s.halfDone ? '본전 익절선' : '손절'} ${f2(s.slPx)}${s.halfPx && !s.halfDone ? ' · 절반 ' + f2(s.halfPx) : ''}${s.hslPx && !s.halfDone ? ' · 절반손절 ' + f2(s.hslPx) : ''}${s.tpPx ? ' · 익절 ' + f2(s.tpPx) : ''}</div>${pnl(s, t)}` : s.st === 'done' ? pnl(s, t) : '';
       return `<div class="pl ${off ? 'off' : ''}"><button class="sw ${off ? '' : 'on'}" data-tog="${i}" aria-label="켜기/끄기"></button><div class="t">${esc(t)}${det}</div><span class="pst ${s.st === 'hold' ? 'up' : ''}">${esc(lab)}</span><button class="eb" data-ed="${i}" aria-label="고치기">✎</button><button class="xb" data-del="${i}" aria-label="지우기">✕</button></div>`;
     }).join('') : '<div class="none">등록된 줄 없음</div>';
     el.querySelectorAll('[data-tog]').forEach(b => b.onclick = () => { const i = +b.dataset.tog, l = LINES[i]; LINES[i] = l.startsWith('#') ? l.replace(/^#\s*/, '') : '# ' + l; save(LINES[i].startsWith('#') ? '끔' : '켬'); });
     el.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => edit(+b.dataset.ed));
     el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const i = +b.dataset.del; if (!confirm('이 줄을 지울까요?\n' + LINES[i])) return; LINES.splice(i, 1); save('지움'); });
     const c = document.getElementById('ptCount'); if (c) c.textContent = LINES.length + '줄';
+  }
+  function pnl(s, line) {   // 줄별 손익 (12/15)
+    const sym = (String(line).match(/^(\S+)/) || [])[1], cost = +s.cost || 0, bought = +s.bought || 0, sold = +s.sold || 0;
+    if (!cost || !bought) return '';
+    const avg = cost / bought, px = +((PXS[sym] || {}).last) || 0, held = bought - sold;
+    if (held > 0 && !px) return '';
+    const real = (+s.proceeds || 0) - sold * avg, tot = real + (held > 0 ? held * (px - avg) : 0), pct = tot / cost * 100, sg = v => (v >= 0 ? '+' : '−');
+    return `<div class="ds">${held > 0 ? `현재 ${f2(px)} · ` : ''}<b style="color:${tot >= 0 ? '#ff5b6e' : '#4d8dff'}">${sg(tot)}$${Math.round(Math.abs(tot)).toLocaleString()} (${sg(pct)}${Math.abs(pct).toFixed(2)}%)</b>${held > 0 && sold ? ` · 실현 ${sg(real)}$${Math.round(Math.abs(real)).toLocaleString()}` : ''}</div>`;
   }
   function setEdit(l, kind) {
     EDIT = l; EKIND = kind || '';
