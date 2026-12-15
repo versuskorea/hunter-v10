@@ -103,7 +103,7 @@
     const sl = prompt('손절 (가격 또는 -% · LOW) — 비우면 그대로 · ±0.1 처럼 쓰면 평단 위아래 같은 %로 익절·손절', cur(/\bSL=(\S+)/i)); if (sl === null) return null;
     const bm = sl.trim().match(/^(?:±|\+-|\+\/-)\s*([\d.]+)%?$/);   // ±0.1 → 위아래 같은 %
     if (bm && +bm[1] > 0) { let n = t.replace(/\s+(SL|TP)=\S+/gi, ''); return n + ` TP=+${+bm[1]}% SL=-${+bm[1]}%`; }
-    const tp = prompt('익절 (가격 또는 +%) — 비우면 그대로, 0 이면 없앰', cur(/\bTP=(\S+)/i)); if (tp === null) return null;
+    const tp = prompt('익절 (가격, 또는 % — 1 이면 +1%) — 비우면 그대로, 0 이면 없앰', cur(/\bTP=(\S+)/i)); if (tp === null) return null;
     let n = t;
     if (sl.trim()) { const v = /^low$/i.test(sl.trim()) ? 'LOW' : xLv(sl, -1); if (!v) { alert('손절 값을 모르겠어요'); return null; } n = /\bSL=\S+/i.test(n) ? n.replace(/\bSL=\S+/i, 'SL=' + v) : n + ' SL=' + v; }
     if (tp.trim() === '0') n = n.replace(/\s+TP=\S+/i, '');
@@ -155,7 +155,8 @@
   function xLv(v, sign) {
     v = String(v || '').trim().replace(/\s/g, '').replace('−', '-'); if (!v) return '';
     if (v.endsWith('%')) { const n = Math.abs(parseFloat(v)); if (!(n > 0)) return ''; return (sign < 0 ? '-' : '+') + n + '%'; }
-    const n = parseFloat(v); return n > 0 ? String(n) : '';
+    const n = parseFloat(v); if (!(n > 0)) return ''; if (n <= 10) return (sign < 0 ? '-' : '+') + n + '%';   // 10 이하 숫자는 % 로 (TP 1 → +1%, 12/15)
+  return String(n);
   }
   function sBuild() {
     const s = q('#sSym').value, n = Math.max(1, Math.trunc(+q('#sQty').value || 1));
