@@ -159,6 +159,7 @@
   }
   function sBuild() {
     const s = q('#sSym').value, n = Math.max(1, Math.trunc(+q('#sQty').value || 1));
+    if (SOPT.NOW) return `${s} SELL ${n} NOW`;   // 즉시 매도 (12/15)
   let tp = xLv(q('#sTp').value, 1), sl = xLv(q('#sSl').value, -1);
   const both = Math.abs(parseFloat(q('#sBoth').value)), base = parseFloat(q('#sBase').value);
   if (both > 0) {   // 위아래 같은 % — 기준가를 넣으면 그 가격, 비우면 평단 기준
@@ -171,7 +172,7 @@
     return l;
   }
   function sOpts() {
-    q('#sOpts').innerHTML = [['PK', 'RSI 봉우리 익절 (위 봉·봉우리 RSI)'], ['EOD', '장 마감 정리']].map(([k, t]) => `<button class="${SOPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
+    q('#sOpts').innerHTML = [['NOW', '⚡ 지금 바로 매도'], ['PK', 'RSI 봉우리 익절 (위 봉·봉우리 RSI)'], ['EOD', '장 마감 정리']].map(([k, t]) => `<button class="${SOPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
     q('#sOpts').querySelectorAll('button').forEach(b => b.onclick = () => { SOPT[b.dataset.k] = !SOPT[b.dataset.k]; sOpts(); });
     q('#sPrev').textContent = (sBuild() || '익절이나 손절을 넣어주세요') + bInfo();
   }
@@ -221,7 +222,7 @@ function bInfo() {   // 위아래 % 미리보기: 기준과 실제 라인
     q('#sNow').onclick = () => { q('#sBase').value = (PXS[q('#sSym').value] || {}).last || ''; sOpts(); };
     q('#nCx').onclick = q('#sCx').onclick = () => { setEdit(null); msg('고치기 취소'); };
     q('#nAdd').onclick = () => { const l = build(); if (!l) { msg('진입 가격·손절(또는 위아래 %)을 넣어주세요', 1); return; } if (commit(l, 'b')) return; if (LINES.includes(l)) { msg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); save('추가함'); };
-    q('#sAdd').onclick = () => { const l = sBuild(); if (!l) { msg('익절·손절·봉우리 중 하나를 넣어주세요', 1); return; } if (commit(l, 's')) return; if (LINES.includes(l)) { msg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); save('매도 줄 추가함'); };
+    q('#sAdd').onclick = () => { const l = sBuild(); if (!l) { msg('익절·손절·봉우리 중 하나를 넣어주세요', 1); return; } if (/ SELL \d+ NOW$/.test(l) && !confirm(`지금 바로 팝니다\n${l}`)) return; if (commit(l, 's')) return; if (LINES.includes(l)) { msg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); save('매도 줄 추가함'); };
     opts(); sOpts(); refresh();
     const mn = manual || {}; R = (mn.raw && mn.raw.rules) || {}; LINES = (mn.lines || []).slice(); list();
     clearInterval(window.__ptT); window.__ptT = setInterval(() => { if (!document.hidden) refresh(); }, 20000);
