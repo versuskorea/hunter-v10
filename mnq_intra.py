@@ -16,6 +16,8 @@ MNQ 장중 봇 (노이즈 돌파 + VWAP 스탑) — i1.2
 자산   = TOTAL_PAID + 봇 실현손익 + 장중 실현손익
 
 INTRA_MODE : OFF / PAPER(가상 체결, 알림만) / LIVE
+INTRA_MAX_TRADES 하루 최대 진입(기본 1) · INTRA_BAND_K 밴드 배수(기본 1.3) · INTRA_VOLREF 변동성 기준(기본 0.006)
+  (2008~2026 백테, LEV 3.3: 현행 CAGR 21.6% / MDD −71.6% → i1.3 14.2% / −28.3%)
 INTRA_SKIP : 전일 NQ 종가 등락이 −이 값 이하면 그날 웨이브를 쉼 (기본 0.025 = −2.5%, 0=끔)
              (2008~2026 백테: 폭락 다음 날은 장중 레인지는 2배인데 추세일이 적어 손절이 반복됨)
 """
@@ -23,7 +25,7 @@ import os, sys, json, time, subprocess, urllib.parse
 from datetime import datetime, timedelta, timezone
 import mnq_bot as B
 
-VER        = "i1.2"   # i1.2 전일 −2.5% 이하 다음 날 쉬기(INTRA_SKIP) · i1.1 계좌 순보유(숏 −) 기준으로 잔여 판단
+VER        = "i1.3"   # i1.3 MDD 우선: 하루 1회 진입 · 밴드 1.3배 · 변동성 클수록 계약 축소   # i1.2 전일 −2.5% 이하 다음 날 쉬기(INTRA_SKIP) · i1.1 계좌 순보유(숏 −) 기준으로 잔여 판단
 IMODE      = (os.getenv("INTRA_MODE") or "PAPER").strip().upper()
 LEV        = float(os.getenv("INTRA_LEV", "3.3"))
 IMAX       = int(float(os.getenv("INTRA_MAX", "2")))
@@ -32,6 +34,10 @@ USE_VWAP   = B._flag("INTRA_VWAP", "1")
 STATE      = os.getenv("INTRA_STATE", "mnq_intra_state.json")
 BOT_STATE  = os.getenv("STATE_FILE", "mnq_state.json")
 SKIP_DROP  = float(os.getenv("INTRA_SKIP", "0.025") or 0)   # 0=끔
+LOSS_STOP  = int(float(os.getenv("INTRA_LOSS_STOP", "1") or 0))   # 하루 손실 청산 이 횟수면 그날 재진입 안 함 (0=끔, 12/15)
+MAX_TR     = int(float(os.getenv("INTRA_MAX_TRADES", "1") or 0))  # 하루 최대 진입 횟수 (0=제한 없음) — MDD 우선 i1.3
+BAND_K     = float(os.getenv("INTRA_BAND_K", "1.3") or 1)        # 밴드 폭 배수 (1=백테 원본) — 1.3이면 가짜 돌파 덜 탐
+VOLREF     = float(os.getenv("INTRA_VOLREF", "0.006") or 0)      # 12:30 σ가 이 값보다 크면 계약수 × VOLREF/σ (0=끔)
 SKIP_DAYS  = {x.strip() for x in os.getenv("INTRA_SKIP_DAYS", "2026-11-27,2026-12-24").split(",") if x.strip()} | B.NO_TRADE_DAYS   # 휴장·단축장 (봇과 같은 목록)
 TEST       = B._flag("INTRA_TEST", "0")         # 1이면 연결 점검만 하고 종료
 BUDGET_MIN = float(os.getenv("INTRA_BUDGET_MIN", "345"))   # 한 번 실행에서 쓸 최대 시간(분)
@@ -368,7 +374,7 @@ def main():
     subprocess.run(["git", "pull", "--rebase"], capture_output=True)
     st, bst = load(), bot_state()
     et = B.et_now(); today = et.strftime("%Y-%m-%d"); now_m = et.hour*60 + et.minute
-    log(f"장중봇 {VER} · MODE={IMODE} · LEV={LEV} · MAX={IMAX} · VWAP={'Y' if USE_VWAP else 'N'} · ET {et:%m-%d %H:%M:%S}")
+    log(f"장중봇 {VER} · MODE={IMODE} · LEV={LEV} · MAX={IMAX} · VWAP={'Y' if USE_VWAP else 'N'} · 하루{MAX_TR or '∞'}회 · 밴드×{BAND_K} · σ기준 {VOLREF} · ET {et:%m-%d %H:%M:%S}")
     sym = bst.get("contract") or B.active_contract()
 
     # 전날 포지션이 남아 있으면 비상 청산
@@ -384,7 +390,7 @@ def main():
             emergency(st, bst, sym, "지연 비상청산"); save(st, "intra: late close")
         log("청산 시각 이후 — 종료"); return
     if st.get("day") != today:
-        st.update(day=today, done=[], pos=0, qty=0, entry=None, entry_t=None, op=None)
+        st.update(day=today, done=[], pos=0, qty=0, entry=None, entry_t=None, op=None, ent=0)
 
     # i1.2 폭락 다음 날 쉬기
     why, _r = crash_skip(st, bst, today)
@@ -448,17 +454,27 @@ def main():
         vw = vwap(bars, mins(t) - 1) if bars[0][0] == 570 else None
         if USE_VWAP and vw is None:
             log("⚠️ VWAP 계산 불가 (09:30부터 분봉·거래량 필요) — 밴드만으로 판단")
-        ub = max(op, prev) * (1 + sig[j]); lo = min(op, prev) * (1 - sig[j])
+        ub = max(op, prev) * (1 + BAND_K * sig[j]); lo = min(op, prev) * (1 - BAND_K * sig[j])
         act = decide(st["pos"], p, ub, lo, vw)
         log(f"{hm(t)} 가격 {p:,.2f} · 위 {ub:,.2f} · 아래 {lo:,.2f} · VWAP {vw and f'{vw:,.2f}'} · 포지션 {st['pos']}×{st['qty']} → {act or '유지'}")
         if act == "EXIT":
             close_pos(st, sym, p, f"{hm(t)} 밴드/VWAP 이탈")
+        elif act in ("LONG", "SHORT") and MAX_TR and int(st.get("ent") or 0) >= MAX_TR:
+            log(f"{hm(t)} 오늘 진입 {MAX_TR}회 다 씀 → 안 들어감 ({act})")
+        elif act in ("LONG", "SHORT") and LOSS_STOP and sum(1 for x in st["trades"] if x["d"] == today and x["pnl"] < 0) >= LOSS_STOP:
+            log(f"{hm(t)} 오늘 손실 {LOSS_STOP}회 → 재진입 안 함 ({act})")
+            if st.get("loss_noted") != today:
+                st["loss_noted"] = today
+                notify(f"🛑 웨이브 오늘 손실 {LOSS_STOP}회 → 남은 시간 진입 안 함 [{IMODE}] ({hm(t)} {'롱' if act=='LONG' else '숏'} 신호 무시)")
         elif act in ("LONG", "SHORT"):
             n, eq, held, room = contracts(st, bst, p)
+            if VOLREF and n > 0 and sig[5] > VOLREF:
+                n0 = n; n = int(round(n * VOLREF / sig[5]))
+                log(f"변동성 큼 (σ {sig[5]*100:.2f}% > {VOLREF*100:.2f}%) → 계약 {n0} → {n}")
             if n <= 0:
                 log(f"계약 0 (자산 {eq/1e4:,.0f}만 · 봇 {held}계약 · 여유 {room})")
             elif order("BUY" if act == "LONG" else "SELL", n, sym, f"{hm(t)} 진입"):
-                st.update(pos=1 if act == "LONG" else -1, qty=n, entry=p, entry_t=hm(t))
+                st.update(pos=1 if act == "LONG" else -1, qty=n, entry=p, entry_t=hm(t), ent=int(st.get("ent") or 0) + 1)
                 notify(f"{'📈' if act=='LONG' else '📉'} 장중 {'롱' if act=='LONG' else '숏'} [{IMODE}] {n}계약 @ {p:,.2f}\n"
                        f"{hm(t)} ET · 위 {ub:,.2f} / 아래 {lo:,.2f} / VWAP {vw and f'{vw:,.2f}'}")
         if t == CHECKS[-1]:
