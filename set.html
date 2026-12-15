@@ -98,7 +98,7 @@ label{font-size:13px;color:var(--dim)}
     </div>
     <div class="rowf">
       <div><label>최대 수량</label><input id="nQty" type="number" value="1000"></div>
-      <div><label>RISK ($)</label><input id="nRisk" type="number" value="700"></div>
+      <div><label>RISK ($)</label><input id="nRisk" type="number" value="500"></div>
     </div>
     <div class="rowf">
       <div><label>절반 익절 (R)</label><input id="nHalf" type="number" step="0.1" value="0.5"></div>
@@ -278,7 +278,7 @@ function del(i) { if (!confirm('이 줄을 지울까요?')) return; LINES.splice
 function build() {
   const s = $('#nSym').value, tf = $('#nTf').value, q = Math.max(1, +$('#nQty').value || 1000), r = +$('#nRisk').value || 0, h = +$('#nHalf').value, pk = +$('#nPeak').value || 71;
   let l = `${s} BUY ${q} PIT${tf}<25 PEAK${tf}>${pk} SL=LOW`;
-  if (h > 0) l += ` HALF=R${h}`;
+  if (h > 0) l += ` HALF=R${h}BE HSL=R${h}`;   // 절반 익절 뒤 본전 · −hR 절반 손절 (12/15)
   if (OPT.EOD) l += ' EOD'; if (OPT.RTH) l += ' RTH';
   if (r > 0) l += ` RISK=${r}`; if (OPT.REPEAT) l += ' REPEAT';
   return l;
