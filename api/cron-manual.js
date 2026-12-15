@@ -248,6 +248,11 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
     }
   }
 
+  // 절반 익절 뒤 본전 손절 유지 (12/15): 줄을 고쳐도(✎) 손절선이 본전 아래로 다시 내려가지 않게
+  for (const r of rules) {
+    const st = S.rules[r.key];
+    if (st && st.st === 'hold' && st.halfDone && !st.hslDone && r.halfBE && st.avg > 0) { const be = tick(st.avg * 1.001); if (!st.slPx || st.slPx < be) st.slPx = be; }
+  }
   // 0) 체결가 0으로 남은 기록 고치기 (12/15 MOC @0.00 오류): MOC면 그날 종가, 아니면 현재가
   for (const x of S.trades || []) {
     if (x.px > 0 || x.pxFixed) continue;
