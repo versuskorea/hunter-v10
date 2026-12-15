@@ -30,7 +30,7 @@
   const f2 = x => x == null || isNaN(x) ? '–' : Number(x).toFixed(2);
   const getPin = () => { try { return localStorage.getItem('dashPin') || sessionStorage.getItem('dashPin') || ''; } catch { return ''; } };
   let LINES = [], R = {}, BUSY = false, root = null, EDIT = null, EKIND = '', PXS = {}, HOLDS = {};   // EDIT = 고치는 중인 줄 (원문)
-  const OPT = { RTH: false, EOD: true, REPEAT: true, SKIP: true, BE: true, PK: true, HS: true }, SOPT = { EOD: true, PK: false };   // 장 마감 정리 기본 켬 (12/14)
+  const OPT = { RTH: false, EOD: true, REPEAT: false, SKIP: true, BE: true, PK: true, HS: true }, SOPT = { EOD: true, PK: false };   // 장 마감 정리 기본 켬 (12/14)
   const q = s => root.querySelector(s);
 
   function list() {
@@ -148,7 +148,7 @@
     return l;
   }
   function opts() {
-    q('#nOpts').innerHTML = [['RTH', '정규장만'], ['EOD', '장 마감 정리'], ['REPEAT', '매일 반복'], ['SKIP', '좁은 손절(1%↓) 건너뛰기'], ['BE', '절반 익절 뒤 본전 손절'], ['HS', '절반 손절 (−R)'], ['PK', '봉우리 익절 (바로·가격)']].map(([k, t]) => `<button class="${OPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
+    q('#nOpts').innerHTML = [['RTH', '정규장만'], ['EOD', '장 마감 정리'], ['SKIP', '좁은 손절(1%↓) 건너뛰기'], ['BE', '절반 익절 뒤 본전 손절'], ['HS', '절반 손절 (−R)'], ['PK', '봉우리 익절 (바로·가격)']].map(([k, t]) => `<button class="${OPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
     q('#nOpts').querySelectorAll('button').forEach(b => b.onclick = () => { OPT[b.dataset.k] = !OPT[b.dataset.k]; opts(); });
     q('#nPrev').textContent = build() || '진입 가격·손절(또는 위아래 %)을 넣어주세요';
   }
