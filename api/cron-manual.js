@@ -238,7 +238,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
           else if (r.sl.k === 'pct') st.slPx = tick(base * (1 + r.sl.v / 100));
           // SL=LOW 는 기존 손절선 그대로
         } else st.slPx = null;
-        if (r.tp) st.tpPx = tick(r.tp.k === 'abs' ? r.tp.v : base * (1 + r.tp.v / 100)); else st.tpPx = null;
+        if (r.tp) st.tpPx = tick(r.tp.k === 'abs' ? (r.tp.v < base * 0.5 ? base * (1 + r.tp.v / 100) : r.tp.v) : base * (1 + r.tp.v / 100)); else st.tpPx = null;
         if (r.half && !st.halfDone && st.slPx && st.slPx < base) st.halfPx = tick(base + r.half * (base - st.slPx)); else if (!r.half) st.halfPx = null;
         if (r.hsl && !st.halfDone && st.slPx && st.slPx < base) st.hslPx = tick(base - r.hsl * (base - st.slPx)); else if (!r.hsl) st.hslPx = null;
         if (r.eod && !st.expDate) st.expDate = eodDate(); else if (!r.eod && !r.exp) st.expDate = null;
