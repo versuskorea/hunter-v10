@@ -368,7 +368,7 @@ function pitHist(mn, j) {
 }
 // ── 웅덩이 조작 ──
 let LINES = [], PIT_R = {}, PIT_BUSY = false;
-const OPT = { RTH: false, EOD: true, REPEAT: true, SKIP: true, BE: true, PK: true, HS: true };   // 장 마감 정리 기본 켬 (12/14: 하루 지나면 리셋)
+const OPT = { RTH: false, EOD: true, REPEAT: false, SKIP: true, BE: true, PK: true, HS: true };   // 장 마감 정리 기본 켬 (12/14: 하루 지나면 리셋)
 function pitLines() {
   const el = $('#pitLines'); if (!el) return;
   el.innerHTML = LINES.length ? LINES.map((l, i) => {
@@ -428,7 +428,7 @@ function build() {
   return l;
 }
 function opts() {
-  $('#nOpts').innerHTML = [['RTH', '정규장만'], ['EOD', '장 마감 정리'], ['REPEAT', '매일 반복'], ['SKIP', '좁은 손절(1%↓) 건너뛰기'], ['BE', '절반 익절 뒤 본전 손절'], ['HS', '절반 손절 (−R)'], ['PK', '봉우리 익절 (바로·가격)']].map(([k, t]) => `<button class="${OPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
+  $('#nOpts').innerHTML = [['RTH', '정규장만'], ['EOD', '장 마감 정리'], ['SKIP', '좁은 손절(1%↓) 건너뛰기'], ['BE', '절반 익절 뒤 본전 손절'], ['HS', '절반 손절 (−R)'], ['PK', '봉우리 익절 (바로·가격)']].map(([k, t]) => `<button class="${OPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
   $('#nOpts').querySelectorAll('button').forEach(b => b.onclick = () => { OPT[b.dataset.k] = !OPT[b.dataset.k]; opts(); });
   $('#nPrev').textContent = build() || '진입 가격·손절(또는 위아래 %)을 넣어주세요';
 }
