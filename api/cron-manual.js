@@ -218,7 +218,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
   const getDays = async sym => (dayCache[sym] ??= await broker.days(sym));
   const closing = clk.session === 'regular' && clk.et.min >= 15 * 60 + 45;
   const eodDate = () => (clk.session === 'after' || closing ? nextWeekday(clk.tradeDate) : clk.tradeDate);
-  const lvText = st => [st.tpPx ? `익절 ${fmt(st.tpPx)}` : '', st.halfPx && !st.halfDone ? `절반 ${fmt(st.halfPx)}` : '', st.slPx ? `손절 ${fmt(st.slPx)}` : '', st.expDate ? `정리 ${st.expDate} 종가` : ''].filter(Boolean).join(' / ');
+  const lvText = st => [st.tpPx ? `익절 ${fmt(st.tpPx)}` : '', st.halfPx && !st.halfDone ? `절반 ${fmt(st.halfPx)}` : '', st.hslPx && !st.halfDone ? `절반손절 ${fmt(st.hslPx)}` : '', st.slPx ? `손절 ${fmt(st.slPx)}` : '', st.expDate ? `정리 ${st.expDate} 종가` : ''].filter(Boolean).join(' / ');
 
   // ✏️ 보유 중 줄 고치기 (12/11): 손절·익절만 바꿔 줄 글자가 달라지면, 종목·방향·수량이 같은 옛 줄의 보유 상태를 새 줄로 옮기고 라인만 다시 계산
   {
@@ -238,6 +238,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
         } else st.slPx = null;
         if (r.tp) st.tpPx = tick(r.tp.k === 'abs' ? r.tp.v : base * (1 + r.tp.v / 100)); else st.tpPx = null;
         if (r.half && !st.halfDone && st.slPx && st.slPx < base) st.halfPx = tick(base + r.half * (base - st.slPx)); else if (!r.half) st.halfPx = null;
+        if (r.hsl && !st.halfDone && st.slPx && st.slPx < base) st.hslPx = tick(base - r.hsl * (base - st.slPx)); else if (!r.hsl) st.hslPx = null;
         if (r.eod && !st.expDate) st.expDate = eodDate(); else if (!r.eod && !r.exp) st.expDate = null;
       }
       if (r.side === 'SELL') st.lvSet = 1;
@@ -309,6 +310,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
         st.tpPx = lv.tp; st.slPx = lv.sl;
         st.avg = entry;
         if (r.half && st.slPx && st.slPx < entry && !st.halfDone) st.halfPx = tick(entry + r.half * (entry - st.slPx));
+        if (r.hsl && st.slPx && st.slPx < entry && !st.halfDone) st.hslPx = tick(entry - r.hsl * (entry - st.slPx));
         if (r.eod && !st.expDate) st.expDate = eodDate();
         if (o.sigId) st.lastSig = o.sigId;
         say.push(`${tag}✅ ${r.sym} 매수 ${add}주 @${fmt(avg)}  (${o.why})${lvText(st) ? '\n   🎯 ' + lvText(st) : ''}`);
@@ -329,7 +331,8 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
         if (r.sym === 'SOXL') extraDelta -= add;
         if (o.half && !st.halfDone) {
           st.halfDone = 1;
-          if (r.halfBE) {
+          if (o.hsl) { st.hslDone = 1; say.push(`↘ ${r.sym} 절반 손절 → 나머지 손절은 그대로 ${st.slPx ? fmt(st.slPx) : ''}`); }
+          else if (r.halfBE) {
             const be = tick((st.avg || avg) * 1.001);
             if (!st.slPx || st.slPx < be) st.slPx = be;
             say.push(`↗ ${r.sym} 절반 매도 → 나머지 손절을 본전 ${fmt(be)} 로 올림`);
@@ -396,7 +399,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
       st.rule = r;
       // REPEAT: 다 팔려 끝나면 바로 다시 대기 (같은 신호로는 다시 안 삼 — lastSig 유지), 기한 지남은 다음 거래일에
       if (r.repeat && !st.ord && (st.st === 'done' || (st.st === 'expired' && (st.day || '') < clk.tradeDate))) {
-        Object.assign(st, { st: 'wait', bought: 0, sold: 0, cost: 0, proceeds: 0, tpPx: null, slPx: null, expDate: null, exiting: null, tries: 0, pitLow: null, day: clk.tradeDate, halfDone: 0, halfPx: null, avg: null, peak: null });   // 절반 매도 표시도 비워야 다음 매매에서 다시 절반 익절
+        Object.assign(st, { st: 'wait', bought: 0, sold: 0, cost: 0, proceeds: 0, tpPx: null, slPx: null, expDate: null, exiting: null, tries: 0, pitLow: null, day: clk.tradeDate, halfDone: 0, halfPx: null, hslPx: null, hslDone: 0, avg: null, peak: null });   // 절반 매도 표시도 비워야 다음 매매에서 다시 절반 익절
       }
       if (['done', 'error', 'expired'].includes(st.st) || st.ord) continue;
       if (haltBuy && st.st === 'wait' && r.side !== 'SELL') continue;   // 손실 한도 넘은 날은 새로 안 삼
@@ -414,6 +417,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
         st.tpPx = lv.tp; st.slPx = lv.sl; st.lvSet = 1;
         st.avg = avg;
         if (r.half && st.slPx && st.slPx < avg) st.halfPx = tick(avg + r.half * (avg - st.slPx));
+        if (r.hsl && st.slPx && st.slPx < avg) st.hslPx = tick(avg - r.hsl * (avg - st.slPx));
         if (r.eod) st.expDate = eodDate();
         if (lvText(st)) say.push(`${tag}🎯 ${r.sym} ${r.qty}주 감시 시작 (기준 ${fmt(avg)}) ${lvText(st)}`);
       }
@@ -469,7 +473,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
       if (d.act === 'SELL' && paper && /익절|손절|만기/.test(d.why) && !st.exiting) st.exiting = d.why.replace(/ .*/, '');
 
       const side = d.act;
-      const ord = { side, qty, kind: d.kind, px: d.px, why: d.why, at: now.getTime(), base: h ? h.qty : 0, counted: 0, want: (st.bought || 0) + qty, sigId: d.sigId || null, half: !!d.half };
+      const ord = { side, qty, kind: d.kind, px: d.px, why: d.why, at: now.getTime(), base: h ? h.qty : 0, counted: 0, want: (st.bought || 0) + qty, sigId: d.sigId || null, half: !!d.half, hsl: !!d.hsl };
       if (side === 'BUY') { if (d.pitLow) st.pitLow = d.pitLow; st.day = clk.tradeDate; }
       if (paper) {
         ord.paper = 1; ord.no = 'P' + now.getTime(); ord.mkt = px;
@@ -519,13 +523,23 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
       for (const r of watch()) {
         const st = S.rules[r.key], sl = slOf(r, st);
         let p; try { p = await broker.price(r.sym, clk.session); } catch { continue; }
-        if (!(p > 0) || p > sl) continue;
+        if (!(p > 0)) continue;
+        const hs = p > sl && r.hsl && st.hslPx && !st.halfDone && p <= st.hslPx;   // 절반 손절 −xR (12/15)
+        if (p > sl && !hs) continue;
         const h = (await getHold())[r.sym];
-        const qty = Math.min((st.bought || 0) - (st.sold || 0), h ? h.sellable : 0);
+        const left = Math.min((st.bought || 0) - (st.sold || 0), h ? h.sellable : 0);
+        const qty = hs ? (left >= 2 ? Math.floor(left / 2) : left) : left;
         if (qty <= 0) continue;
-        const lim = tick(Math.min(p, sl) * (1 - stopTight));
+        const lim = tick(Math.min(p, hs ? st.hslPx : sl) * (1 - stopTight));
         try {
           const res = await broker.order('SELL', r.sym, qty, 'LIMIT', lim);
+          if (hs) {
+            st.ord = { side: 'SELL', qty, kind: 'LIMIT', px: lim, why: `절반 손절 −${r.hsl}R ${p} ≤ ${st.hslPx} (${fastSec}초 확인)`, at: Date.now(), base: h ? h.qty : 0, counted: 0, want: (st.bought || 0) + qty, sigId: null, no: res.no, cls: res.cls, date: null, half: true, hsl: true };
+            st.st = 'selling';
+            say.push(`📤 ${r.sym} 절반 손절 ${qty}주 지정가 ${fmt(lim)}  현재 ${fmt(p)} ≤ ${fmt(st.hslPx)} · #${res.no}`);
+            await saveVar('MANUAL_STATE', JSON.stringify(S));
+            continue;
+          }
           st.ord = { side: 'SELL', qty, kind: 'LIMIT', px: lim, why: `${st.halfDone && st.avg && sl >= st.avg ? '본전익절' : '손절'} ${p} ≤ ${sl} (${fastSec}초 확인)`, at: Date.now(), base: h ? h.qty : 0, counted: 0, want: (st.bought || 0) + qty, sigId: null, no: res.no, cls: res.cls, date: null };
           st.exiting = st.halfDone && st.avg && sl >= st.avg ? '본전익절' : '손절'; st.st = 'selling';
           say.push(`📤 ${r.sym} 매도 ${qty}주 지정가 ${fmt(lim)}  현재 ${fmt(p)} · ${st.exiting} ${p} ≤ ${sl} (${fastSec}초 확인) · ${clk.session} · #${res.no}`);
