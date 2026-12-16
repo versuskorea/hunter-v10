@@ -116,10 +116,6 @@
       "schedule": "29,49,59 13-20 * * 1-5"
     },
     {
-      "path": "/api/cron-manual",
-      "schedule": "* * * * *"
-    },
-    {
       "path": "/api/cron-breakout",
       "schedule": "* * * * *"
     },
@@ -129,9 +125,6 @@
     }
   ],
   "functions": {
-    "api/cron-manual.js": {
-      "maxDuration": 50
-    },
     "api/cron-breakout.js": {
       "maxDuration": 50
     },
