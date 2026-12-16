@@ -104,47 +104,6 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:11px;color:var(--dim)}
   </div>
   <div class="card" id="feedCard" style="margin-bottom:12px"></div>
   <div class="grid" id="grid"></div>
-  <div id="pitTools" style="display:none">
-    <div class="nb" style="margin-bottom:12px">
-      <div class="sub">🛑 하루 손실 한도 · 손실로 끝난 매매가 이 횟수가 되면 그날(한국 10시~다음날 10시) 새 매수 중지</div>
-      <select id="mlSel" onchange="setMaxLoss(this.value)" style="width:100%;margin-top:6px"></select>
-      <div id="mlMsg" class="sub"></div>
-    </div>
-    <div class="nb">
-      <div class="sub">새 줄 추가 · 진입은 웅덩이·바로·가격 이하, 익절은 RSI 봉우리</div>
-      <div class="g">
-        <div><label>종목</label><select id="nSym"><option>SOXL</option><option>SOXS</option></select></div>
-        <div><label>진입</label><select id="nEnt"><option value="PIT">웅덩이</option><option value="NOW">바로 매수</option><option value="IF">가격 이하</option></select></div>
-        <div><label>진입가 (가격 이하)</label><input id="nPx" type="number" inputmode="decimal" step="0.01" placeholder="예: 29.5"></div>
-        <div><label>위아래 % (바로·가격: 체결가 기준 익절·손절)</label><input id="nBoth" type="number" inputmode="decimal" step="0.01" placeholder="예: 0.5" value="0.5"></div>
-        <div><label>손절 (웅덩이 아닐 때)</label><input id="nSl" type="text" placeholder="예: 28.8 또는 -3%"></div>
-        <div><label>봉</label><select id="nTf"><option value="1M">1분봉</option><option value="3M">3분봉</option><option value="5M">5분봉</option></select></div>
-        <div><label>최대 수량</label><input id="nQty" type="number" inputmode="numeric" value="1000"></div>
-        <div><label>RISK ($)</label><input id="nRisk" type="number" inputmode="numeric" value="500"></div>
-        <div><label>절반 익절 (R)</label><input id="nHalf" type="number" inputmode="decimal" step="0.1" value="0.5"></div>
-        <div><label>웅덩이 RSI (이 아래)</label><input id="nPit" type="number" inputmode="numeric" value="25"></div>
-        <div><label>봉우리 RSI (이 위)</label><input id="nPeak" type="number" inputmode="numeric" value="75"></div>
-      </div>
-      <div class="ob" id="nOpts"></div>
-      <div id="nPrev"></div>
-      <button class="btn" style="width:100%" onclick="addLine()">＋ 이 줄 추가 (바로 저장)</button>
-    </div>
-    <div class="nb" id="sxBox" style="margin-top:12px">
-      <div class="sub">갖고 있는 주식 매도 줄 (익절·손절) · 스나이퍼 물량 말고 따로 산 것만 · %는 평균단가 기준</div>
-      <div class="g">
-        <div><label>종목</label><select id="sSym"><option>SOXL</option><option>SOXS</option></select></div>
-        <div><label>수량</label><input id="sQty" type="number" inputmode="numeric" value="500"></div>
-        <div><label>익절 (가격 또는 +%)</label><input id="sTp" type="text" placeholder="예: 36 또는 +5%"></div>
-        <div><label>손절 (가격 또는 −%)</label><input id="sSl" type="text" placeholder="예: 30 또는 -3%"></div>
-        <div><label>위아래 같은 % (넣으면 익절·손절 대신)</label><input id="sBoth" type="number" inputmode="decimal" step="0.01" placeholder="예: 0.1"></div>
-        <div><label>기준가 (비우면 평단)</label><div style="display:flex;gap:4px"><input id="sBase" type="number" inputmode="decimal" step="0.01" placeholder="평단"><button type="button" class="xb" style="width:auto;padding:0 8px;background:#1b2440;color:#9fb7ff" onclick="$('#sBase').value = ((window.__PX || {})[$('#sSym').value] || {}).last || ''; sOpts()">현재가</button></div></div>
-      </div>
-      <div class="ob" id="sOpts"></div>
-      <div id="sPrev"></div>
-      <button class="btn" style="width:100%" onclick="addSell()">＋ 매도 줄 추가 (바로 저장)</button>
-    </div>
-    <div id="pmsg"></div>
-  </div>
   <div class="foot">
     <a href="set.html"><b>⚙️ 설정</b></a> · <a href="mnq.html">MNQ 보드</a> · <a href="index.html?old=1">예전 화면</a> · <a href="#" onclick="logout()">PIN 지우기</a><br>
     1분마다 새로고침 · 주문은 봇만 냅니다
@@ -217,7 +176,7 @@ function render(j) {
 
   const cards = [];
   // 계좌1 · 계좌2
-  const a1 = acctCard('계좌1 · 스나이퍼·웨이브·밤돌파·웅덩이', j.acct1, px);
+  const a1 = acctCard('계좌1 · 스나이퍼·웨이브·밤돌파', j.acct1, px);
   const a2 = acctCard('계좌2 · 돌파', j.acct2, px, modeTag(j.bo && j.bo.mode));
   cards.push(a1.html, a2.html);
 
@@ -324,157 +283,14 @@ function render(j) {
     ${ns.errMsg ? `<div class="err">${esc(ns.errMsg)}</div>` : ''}
   </div>`);
 
-  // 웅덩이 (조건주문) — 여기서 바로 켜기/끄기·지우기·추가 (카드 통째 이동 없음, 차트는 오른쪽 위 버튼)
-  const mn = j.manual || {}; PIT_R = (mn.raw && mn.raw.rules) || {};
-  if (!PIT_BUSY) LINES = (mn.lines || []).slice();
-  cards.push(`<div class="card nolink"><h2>웅덩이 · 조건주문 <a href="chart.html?k=pit" class="tag">차트 →</a></h2>${mn.halt ? `<div class="err" style="margin:6px 0">🛑 오늘 손실 한도 → 새 매수 중지 · 한국 10시에 다시 시작</div>` : ''}<div id="pitLines"></div>${pitHist(mn, j)}<div id="pitSlot"></div></div>`);
-  // 새로 그리기 전에 '새 줄 추가' 칸을 카드 밖으로 빼 둔다 (안 그러면 1분 새로고침 때 같이 지워짐)
-  const keep = $('#pitTools'); if (keep) $('#app').appendChild(keep);
   // 컴퓨터(넓은 화면)에서는 같은 성격끼리 세로 3줄로 묶는다 (휴대폰은 원래 순서 그대로)
   if (matchMedia('(min-width:1100px)').matches) {
     const G = [[], [], []];
-    for (const h of cards) { const t = h.slice(0, 300); G[/계좌1|스나이퍼|웅덩이/.test(t) ? 0 : /SOXL 웨이브|밤 돌파/.test(t) ? 1 : 2].push(h); }
+    for (const h of cards) { const t = h.slice(0, 300); G[/계좌1|스나이퍼/.test(t) ? 0 : /SOXL 웨이브|밤 돌파/.test(t) ? 1 : 2].push(h); }
     G[2].sort((x, y) => /MNQ/.test(y.slice(0, 300)) - /MNQ/.test(x.slice(0, 300)));   // MNQ 먼저, 그 아래 계좌2·계좌2 돌파
-    const T = ['🎯 스나이퍼 · 손 주문', '🤖 SOXL 자동 봇', '📊 MNQ · 계좌2'];
+    const T = ['🎯 스나이퍼', '🤖 SOXL 자동 봇', '📊 MNQ · 계좌2'];
     $('#grid').innerHTML = G.map((g, i) => `<div class="gcol"><div class="gtit">${T[i]}</div>${g.join('')}</div>`).join('');
   } else $('#grid').innerHTML = cards.join('');
-  pitLines();
-  const tools = $('#pitTools'), slot = $('#pitSlot'); if (slot) { slot.appendChild(tools); tools.style.display = 'block'; }
-}
-
-// ── 줄별 손익 (12/15): 보유 중이면 현재가 기준 평가 + 이미 판 몫, 끝났으면 실현 손익
-function pitPnl(st, line) {
-  const sym = (String(line).match(/^(\S+)/) || [])[1], cost = +st.cost || 0, bought = +st.bought || 0, sold = +st.sold || 0;
-  if (!cost || !bought) return '';
-  const avg = cost / bought, px = +(((window.__PX || {})[sym] || {}).last) || 0, held = bought - sold;
-  const real = (+st.proceeds || 0) - sold * avg, open = held > 0 && px ? held * (px - avg) : 0;
-  if (held > 0 && !px) return '';
-  const tot = real + open, pct = tot / cost * 100, c = tot >= 0 ? '--up' : '--dn', sg = v => (v >= 0 ? '+' : '−');
-  return `<div class="sub">${held > 0 ? `현재 ${f2(px)} · ` : ''}<b style="color:var(${c})">${sg(tot)}$${Math.round(Math.abs(tot)).toLocaleString()} (${sg(pct)}${Math.abs(pct).toFixed(2)}%)</b>${held > 0 && sold ? ` · 실현 ${sg(real)}$${Math.round(Math.abs(real)).toLocaleString()}` : ''}</div>`;
-}
-// ── 손 주문 최근 체결 (익절·손절) — 봇이 MANUAL_STATE.trades 에 기록
-function pitHist(mn, j) {
-  const A = (mn.raw && mn.raw.trades) || [], T = A.slice(-5).reverse(); if (!T.length) return '';
-  const fx = j.fx || 1400;
-  const day = A.reduce((m, x) => (x.d > m ? x.d : m), ''), D = A.filter(x => x.d === day && x.pnl != null), dp = D.reduce((s, x) => s + x.pnl, 0), dw = D.filter(x => x.pnl > 0).length;   // 최근 거래일 합계 (12/15)
-  const sum = D.length ? `<div style="display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:1px solid var(--line)"><span>${esc(day.slice(5))} 합계 · ${D.length}건 (이익 ${dw} · 손실 ${D.length - dw})</span><b style="color:var(${dp >= 0 ? '--up' : '--dn'})">${dp >= 0 ? '+' : '−'}$${Math.round(Math.abs(dp)).toLocaleString()} (${dp >= 0 ? '+' : '−'}${Math.round(Math.abs(dp * fx) / 1e4).toLocaleString()}만)</b></div>` : '';
-  return `<div class="sub" style="margin-top:10px">최근 손 주문 체결</div>` + sum + T.map(x => {
-    const tg = /\(이어서\)/.test(x.why) && x.pnl != null && x.pnl < 0 ? '🛑 손절' : /^절반 손절/.test(x.why) ? '🛑 절반 손절' : /^본전/.test(x.why) ? '⚖️ 본전익절' : /^절반/.test(x.why) ? '🎯 절반 익절' : /익절|TP|봉우리|PEAK/i.test(x.why) ? '🎯 익절' : /손절|SL|STOP/i.test(x.why) ? (x.pnl != null && x.pnl >= 0 ? '⚖️ 본전익절' : '🛑 손절') : '매도';
-    const d = new Date(x.t + 9 * 3600e3), tm = `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
-    const pr = x.ref > 0 && x.px > 0 ? (x.px / x.ref - 1) * 100 : null;
-    const pl = x.pnl == null ? '' : `<b style="color:var(${x.pnl >= 0 ? '--up' : '--dn'})">${x.pnl >= 0 ? '+' : '−'}$${Math.round(Math.abs(x.pnl)).toLocaleString()}${pr != null ? ` (${pr >= 0 ? '+' : '−'}${Math.abs(pr).toFixed(2)}%)` : ''}</b>`;
-    return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:3px 0"><span>${tm} · ${/익절/.test(tg) ? `<b style="color:var(--up)">${tg}</b>` : tg} · ${esc(x.sym)} ${Number(x.qty).toLocaleString()}주 @${Number(x.px).toFixed(2)}</span>${pl}</div>`;
-  }).join('');
-}
-// ── 웅덩이 조작 ──
-let LINES = [], PIT_R = {}, PIT_BUSY = false;
-const OPT = { RTH: false, EOD: true, REPEAT: false, SKIP: true, BE: true, PK: true, HS: true };   // 장 마감 정리 기본 켬 (12/14: 하루 지나면 리셋)
-function pitLines() {
-  const el = $('#pitLines'); if (!el) return;
-  el.innerHTML = LINES.length ? LINES.map((l, i) => {
-    const off = l.startsWith('#'), t = off ? l.replace(/^#\s*/, '').trim() : l, st = PIT_R[t] || PIT_R[l] || {};
-    const held = (st.bought || 0) - (st.sold || 0);
-    const s = off ? `<span class="k">⏸ 멈춤${st.st === 'hold' ? ' · ' + f0(held) + '주' : ''}</span>` : st.st === 'hold' ? `<span class="up">보유 ${f0(held)}주</span>` : st.st === 'done' ? '<span class="k">끝</span>' : `<span class="k">${esc(st.st || '대기')}</span>`;
-    const det = st.st === 'hold' ? `<div class="sub">평단 ${f2(st.avg)} · ${st.halfDone && st.slPx >= st.avg ? '본전 익절선' : '손절'} ${f2(st.slPx)}${st.halfPx && !st.halfDone ? ' · 절반 ' + f2(st.halfPx) : ''}${st.hslPx && !st.halfDone ? ' · 절반손절 ' + f2(st.hslPx) : ''}${st.tpPx ? ' · 익절 ' + f2(st.tpPx) : ''}</div>${pitPnl(st, t)}` : st.st === 'done' ? pitPnl(st, t) : '';
-    return `<div class="pl ${off ? 'off' : ''}"><button class="sw ${off ? '' : 'on'}" onclick="pitTog(${i})" aria-label="켜기/끄기"></button><div class="t">${esc(t)}${det}</div><span class="pst">${s}</span><button class="xb" style="background:#1b2440;color:#9fb7ff" onclick="pitLv(${i})" aria-label="손절·익절 고치기">✎</button><button class="xb" onclick="pitDel(${i})" aria-label="지우기">✕</button></div>`;
-  }).join('') : '<div class="k" style="font-size:13px">등록된 줄 없음</div>';
-}
-function pmsg(t, err) { const m = $('#pmsg'); if (m) { m.textContent = t; m.className = err ? 'err' : 'ok'; } }
-async function pitSave(msg) {
-  PIT_BUSY = true; pitLines(); pmsg('저장 중…');
-  try {
-    const r = await fetch('/api/settings', { method: 'POST', headers: { 'x-pin': window.__pin || getPin(), 'content-type': 'application/json' }, body: JSON.stringify({ set: { MANUAL: LINES.join('\n') } }) });
-    const j = await r.json(); if (!r.ok || !j.ok) throw new Error(j.error || r.status);
-    pmsg(msg + ' · 1분 안에 봇이 읽어요');
-  } catch (e) { pmsg('저장 실패: ' + (e.message || e) + ' · 원래대로 다시 불러옴', 1); PIT_BUSY = false; load(); return; }
-  PIT_BUSY = false;
-}
-function pitTog(i) { const l = LINES[i]; LINES[i] = l.startsWith('#') ? l.replace(/^#\s*/, '') : '# ' + l; pitSave(LINES[i].startsWith('#') ? '멈춤 (기록 유지)' : '다시 켬'); }
-// ✏️ 보유 중인 줄: 손절·익절만 바꾼다 (봇이 보유 상태를 새 줄로 옮김)
-function lvLine(t) {
-const cur = re => { const m = t.match(re); return m ? m[1] : ''; };
-const sl = prompt('손절 (가격 또는 -% · LOW) — 비우면 그대로 · ±0.1 처럼 쓰면 평단 위아래 같은 %로 익절·손절', cur(/\bSL=(\S+)/i)); if (sl === null) return null;
-const bm = sl.trim().match(/^(?:±|\+-|\+\/-)\s*([\d.]+)%?$/);   // ±0.1 → 위아래 같은 %
-if (bm && +bm[1] > 0) { let n = t.replace(/\s+(SL|TP)=\S+/gi, ''); return n + ` TP=+${+bm[1]}% SL=-${+bm[1]}%`; }
-const tp = prompt('익절 (가격, 또는 % — 1 이면 +1%) — 비우면 그대로, 0 이면 없앰', cur(/\bTP=(\S+)/i)); if (tp === null) return null;
-let n = t;
-if (sl.trim()) { const v = /^low$/i.test(sl.trim()) ? 'LOW' : xLv(sl, -1); if (!v) { alert('손절 값을 모르겠어요'); return null; } n = /\bSL=\S+/i.test(n) ? n.replace(/\bSL=\S+/i, 'SL=' + v) : n + ' SL=' + v; }
-if (tp.trim() === '0') n = n.replace(/\s+TP=\S+/i, '');
-else if (tp.trim()) { const v = xLv(tp, 1); if (!v) { alert('익절 값을 모르겠어요'); return null; } n = /\bTP=\S+/i.test(n) ? n.replace(/\bTP=\S+/i, 'TP=' + v) : n + ' TP=' + v; }
-return n === t ? null : n;
-}
-function pitLv(i) {
-  const l = LINES[i], t = l.replace(/^#\s*/, ''); const n = lvLine(t); if (!n) return;
-  if (LINES.some((x, k) => k !== i && x.replace(/^#\s*/, '') === n)) { pmsg('같은 줄이 이미 있어요', 1); return; }
-  LINES[i] = (l.startsWith('#') ? '# ' : '') + n; pitSave('손절·익절 고침 (보유 그대로)');
-}
-function pitDel(i) { if (!confirm('이 줄을 지울까요?\n' + LINES[i])) return; LINES.splice(i, 1); pitSave('지움'); }
-function build() {
-  const s = $('#nSym').value, tf = $('#nTf').value, q = Math.max(1, +$('#nQty').value || 1000), r = +$('#nRisk').value || 0, h = +$('#nHalf').value, pk = +$('#nPeak').value || 75, pt = Math.min(50, Math.max(5, +$('#nPit').value || 25));
-  const ent = $('#nEnt').value, px = parseFloat($('#nPx').value), sl = xLv($('#nSl').value, -1), bth = Math.abs(parseFloat($('#nBoth').value));
-  let l;
-  if (ent === 'PIT') l = `${s} BUY ${q} PIT${tf}<${pt} PEAK${tf}>${pk} SL=LOW`;
-  else {   // 바로 / 가격 이하 매수 → 익절은 RSI 봉우리 (12/11)
-    if (ent === 'IF' && !(px > 0)) return '';
-    l = `${s} BUY ${q} ${ent === 'IF' ? 'IF<=' + px : 'NOW'}`;
-    if (OPT.PK) l += ` PEAK${tf}>${pk}`;
-    if (bth > 0) l += ` TP=+${bth}% SL=-${bth}%`; else if (sl) l += ' SL=' + sl;
-    if (!(bth > 0) && !sl) return '';   // 손절 없는 매수 줄 금지 (12/15)
-  }
-  const hasSl = ent === 'PIT' || !!sl || bth > 0;
-  if (h > 0 && hasSl) l += ` HALF=R${h}${OPT.BE ? 'BE' : ''}${OPT.HS ? ' HSL=R' + h : ''}`;   // HSL: −hR 에서 절반 손절 (12/15)
-  if (OPT.EOD) l += ' EOD'; if (OPT.RTH) l += ' RTH';
-  if (r > 0 && hasSl) l += ` RISK=${r}`; if (OPT.REPEAT && ent === 'PIT') l += ' REPEAT'; if (!OPT.SKIP && ent === 'PIT') l += ' NARROW';
-  return l;
-}
-function opts() {
-  $('#nOpts').innerHTML = [['RTH', '정규장만'], ['EOD', '장 마감 정리'], ['SKIP', '좁은 손절(1%↓) 건너뛰기'], ['BE', '절반 익절 뒤 본전 손절'], ['HS', '절반 손절 (−R)'], ['PK', '봉우리 익절 (바로·가격)']].map(([k, t]) => `<button class="${OPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
-  $('#nOpts').querySelectorAll('button').forEach(b => b.onclick = () => { OPT[b.dataset.k] = !OPT[b.dataset.k]; opts(); });
-  $('#nPrev').textContent = build() || '진입 가격·손절(또는 위아래 %)을 넣어주세요';
-}
-['#nSym', '#nEnt', '#nPx', '#nBoth', '#nSl', '#nTf', '#nQty', '#nRisk', '#nHalf', '#nPit', '#nPeak'].forEach(s => $(s).addEventListener('input', () => { $('#nPrev').textContent = build() || '진입 가격·손절(또는 위아래 %)을 넣어주세요'; if (typeof sOpts === 'function' && $('#sOpts')) $('#sPrev').textContent = sBuild() || '익절이나 손절을 넣어주세요'; }));
-function addLine() { const l = build(); if (!l) { pmsg('진입 가격·손절(또는 위아래 %)을 넣어주세요', 1); return; } if (LINES.includes(l)) { pmsg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); pitSave('추가함'); }
-
-// ── 갖고 있는 주식 매도 줄: SELL 수량 TP= SL= (봇 MANUAL 문법, %는 평균단가 기준)
-let SOPT = { EOD: true, PK: false };
-function xLv(v, sign) {
-  v = String(v || '').trim().replace(/\s/g, '').replace('−', '-'); if (!v) return '';
-  if (v.endsWith('%')) { const n = Math.abs(parseFloat(v)); if (!(n > 0)) return ''; return (sign < 0 ? '-' : '+') + n + '%'; }
-  const n = parseFloat(v); if (!(n > 0)) return ''; if (n <= 10) return (sign < 0 ? '-' : '+') + n + '%';   // 10 이하 숫자는 % 로 (TP 1 → +1%, 12/15)
-  return String(n);
-}
-function sBuild() {
-  const s = $('#sSym').value, q = Math.max(1, Math.trunc(+$('#sQty').value || 1));
-  if (SOPT.NOW) return `${s} SELL ${q} NOW`;   // 즉시 매도 (12/15)
-  let tp = xLv($('#sTp').value, 1), sl = xLv($('#sSl').value, -1);
-  const both = Math.abs(parseFloat($('#sBoth').value)), base = parseFloat($('#sBase').value);
-  if (both > 0) {   // 위아래 같은 % — 기준가를 넣으면 그 가격, 비우면 평단 기준
-    if (base > 0) { tp = (base * (1 + both / 100)).toFixed(2); sl = (base * (1 - both / 100)).toFixed(2); }
-    else { tp = '+' + both + '%'; sl = '-' + both + '%'; }
-  }
-  if (!tp && !sl && !SOPT.EOD && !SOPT.PK) return '';
-  let l = `${s} SELL ${q}`;
-  if (tp) l += ' TP=' + tp; if (SOPT.PK) l += ` PEAK${$('#nTf').value}>${+$('#nPeak').value || 75}`; if (sl) l += ' SL=' + sl; if (SOPT.EOD) l += ' EOD';
-  return l;
-}
-function sOpts() {
-  $('#sOpts').innerHTML = [['NOW', '⚡ 지금 바로 매도'], ['PK', 'RSI 봉우리 익절 (위 봉·봉우리 RSI)'], ['EOD', '장 마감 정리']].map(([k, t]) => `<button class="${SOPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
-  $('#sOpts').querySelectorAll('button').forEach(b => b.onclick = () => { SOPT[b.dataset.k] = !SOPT[b.dataset.k]; sOpts(); });
-  $('#sPrev').textContent = (sBuild() || '익절이나 손절을 넣어주세요') + bInfo();
-}
-function bInfo() {   // 위아래 % 미리보기: 기준과 실제 라인
-  const both = Math.abs(parseFloat($('#sBoth').value)); if (!(both > 0)) return '';
-  const sym = $('#sSym').value, b = parseFloat($('#sBase').value), h = ((window.__HOLD || {})[sym] || {}).avg, base = b > 0 ? b : h;
-  if (!(base > 0)) return ' · 기준: 평단 (지금 보유 없음 — 기준가를 넣거나 [현재가])';
-  return ` · 기준 ${b > 0 ? '입력' : '평단'} ${base.toFixed(2)} → 익절 ${(base * (1 + both / 100)).toFixed(2)} / 손절 ${(base * (1 - both / 100)).toFixed(2)}`;
-}
-['#sSym', '#sQty', '#sTp', '#sSl', '#sBoth', '#sBase'].forEach(s => $(s).addEventListener('input', sOpts));
-opts(); sOpts();
-function addSell() {
-  const l = sBuild(); if (!l) { pmsg('익절·손절·봉우리 중 하나를 넣어주세요', 1); return; }
-  if (/ SELL \d+ NOW$/.test(l) && !confirm(`지금 바로 팝니다\n${l}`)) return;
-  if (LINES.includes(l)) { pmsg('같은 줄이 이미 있어요', 1); return; }
-  LINES.push(l); pitSave('매도 줄 추가함');
 }
 
 // ── ⚖️ 비중 조절 (누르면 바로 저장, 봇은 다음 실행부터 적용) ──
@@ -506,18 +322,9 @@ async function loadRatios() {
     const [a, b] = await Promise.all([fetch('/api/settings', h).then(r => r.json()), fetch('/api/mnqset', h).then(r => r.json()).catch(() => ({}))]);
     if (!a.ok) throw new Error(a.error || '설정 읽기 실패');
     RV = { ...(a.vars || {}), ...((b && b.vars) || {}) }; RV._mnqErr = b && !b.ok ? (b.error || 'MNQ 설정 읽기 실패') : '';
-    drawRatios(); mlFill();
+    drawRatios();
   }
   catch (e) { const el = $('#ratioCard'); if (el) el.innerHTML = `<h2>⚖️ 비중 조절</h2><div class="err">${esc(e.message || e)}</div>`; }
-}
-function mlFill() { const s = $('#mlSel'); if (!s) return; if (!s.options.length) s.innerHTML = [...Array(11).keys()].map(n => `<option value="${n}">${n === 0 ? '한도 없음' : n + '번'}</option>`).join(''); s.value = String(!RV || RV.MANUAL_MAX_LOSS == null || RV.MANUAL_MAX_LOSS === '' ? (s.dataset.v || 2) : RV.MANUAL_MAX_LOSS); }
-async function setMaxLoss(v) {
-  const m = $('#mlMsg'); m.textContent = '저장 중…';
-  try {
-    const r = await fetch('/api/settings', { method: 'POST', headers: { 'x-pin': window.__pin || getPin(), 'content-type': 'application/json' }, body: JSON.stringify({ set: { MANUAL_MAX_LOSS: v } }) });
-    const j = await r.json(); if (!r.ok || !j.ok) throw new Error(j.error || r.status);
-    if (RV) RV.MANUAL_MAX_LOSS = v; $('#mlSel').dataset.v = v; m.textContent = '저장됨 · ' + (v === '0' ? '한도 없음' : v + '번') + ' · 봇 다음 실행(1분 안)부터 적용';
-  } catch (e) { m.textContent = '저장 실패: ' + (e.message || e); mlFill(); }
 }
 async function setRatio(k, v) {
   const old = RV[k]; RV[k] = v; drawRatios(); rmsg('저장 중…');
@@ -528,7 +335,6 @@ async function setRatio(k, v) {
   } catch (e) { RV[k] = old; drawRatios(); rmsg('저장 실패: ' + (e.message || e), 1); }
 }
 
-mlFill(); fetch('/api/settings', { headers: { 'x-pin': window.__pin || getPin() }, cache: 'no-store' }).then(r => r.json()).then(j => { const v = j && j.vars && j.vars.MANUAL_MAX_LOSS, s = $('#mlSel'); if (s) { s.dataset.v = v == null || v === '' ? '2' : String(v); s.value = s.dataset.v; } }).catch(() => {});
 load();
 setInterval(load, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });   // 다른 앱 보다 돌아오면 바로 새로고침
