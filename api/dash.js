@@ -31,6 +31,42 @@ function open_(s, salt) {
   } catch { return null; }
 }
 
+// ── 한투 해외선물 실시간 현재가 (봇과 같은 CME 시세) ──
+// Vercel 환경변수 KIS_APP_KEY·KIS_APP_SECRET 이 있을 때만 쓴다. 토큰은 KIS_TOKEN 칸에 암호화해 20시간 캐시.
+// 없거나 실패하면 null → 야후 시세 그대로.
+const KIS_BASE = 'https://openapi.koreainvestment.com:9443';
+function mnqContract() {   // 봇 contract_info 와 같은 규칙: 만기 14일 이내면 다음 분기물
+  const now = new Date(Date.now() - 5 * 3600e3);
+  const tf = (y, m) => { const w = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(); return new Date(Date.UTC(y, m - 1, 1 + ((5 - w + 7) % 7) + 14)); };
+  for (const y of [now.getUTCFullYear(), now.getUTCFullYear() + 1]) for (const q of [3, 6, 9, 12]) {
+    const e = tf(y, q); if (e < now) continue;
+    if (Math.floor((e - now) / 864e5) > 14) return 'MNQ' + { 3: 'H', 6: 'M', 9: 'U', 12: 'Z' }[q] + String(y).slice(2);
+  }
+  return null;
+}
+async function kisPrice(vars, sym) {
+  const key = process.env.KIS_APP_KEY, sec = process.env.KIS_APP_SECRET;
+  if (!key || !sec || !sym) return null;
+  let tok = vars.KIS_TOKEN ? open_(vars.KIS_TOKEN, 'kis-token:') : null;
+  if (!tok || !(tok.exp > Date.now())) {
+    const r = await fetch(KIS_BASE + '/oauth2/tokenP', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ grant_type: 'client_credentials', appkey: key, appsecret: sec }), signal: AbortSignal.timeout(5000) });
+    const d = await r.json(); if (!d.access_token) return null;
+    tok = { v: d.access_token, exp: Date.now() + 20 * 3600e3 };
+    try { await V.write('KIS_TOKEN', seal(tok, 'kis-token:'), 'KIS_TOKEN' in vars); } catch { /* 무시 */ }
+  }
+  const u = KIS_BASE + '/uapi/overseas-futureoption/v1/quotations/inquire-price?' + new URLSearchParams({ SRS_CD: sym, EXCH_CD: 'CME' });
+  const r = await fetch(u, { headers: { 'content-type': 'application/json; charset=utf-8', authorization: 'Bearer ' + tok.v, appkey: key, appsecret: sec, tr_id: 'HHDFC55010100' }, signal: AbortSignal.timeout(4000) });
+  let d = await r.json(); if (Array.isArray(d)) d = d.find(x => x && typeof x === 'object') || {};
+  if (d.rt_cd !== '0') return null;
+  const norm = v => { const f = parseFloat(String(v ?? '').trim()); if (!(f > 0)) return null; for (const k of [1, 100, 10000]) { const x = f / k; if (x > 5000 && x < 200000) return x; } return null; };
+  const blocks = [];
+  for (const k of ['output2', 'output1', 'output']) { const o = d[k]; if (Array.isArray(o)) blocks.push(...o.filter(x => x && typeof x === 'object')); else if (o && typeof o === 'object') blocks.push(o); }
+  let last = null, prev = null;
+  for (const b of blocks) { for (const f of ['last', 'curr_pric', 'prpr', 'p_last', 'ovrs_nmix_prpr', 'stck_prpr', 'ovrs_prpr', 'trade_price']) { const v = norm(b[f]); if (v != null) { last = v; break; } } if (last != null) break; }
+  for (const b of blocks) { const v = norm(b.prev_price); if (v != null) { prev = v; break; } }
+  return last ? { last, prev, sym } : null;
+}
+
 // 계좌 하나 읽기. keyEnv/secEnv: 그 계좌 앱키 환경변수 이름, varName/salt: 토큰 캐시 칸과 암호 소금
 async function account(vars, { keyEnv, secEnv, varName, salt, px }) {
   const k0 = process.env.MERITZ_APP_KEY, s0 = process.env.MERITZ_APP_SECRET;
@@ -123,6 +159,8 @@ export default async function handler(req, res) {
 
   // MNQ: 봇이 실제 거래하는 월물로 (야후 MNQ=F 는 근월물이라 롤 전후 값이 다름)
   if (!lite && mnq && mnq.contract) { const y = await yq(`${mnq.contract}.CME`); if (y && y.last > 0) q[4] = y; }
+  // 한투 실시간이 되면 그것으로 덮는다 (전일 종가는 야후 값 유지)
+  if (!lite) { try { const k = await kisPrice(vars, (mnq && mnq.contract) || mnqContract()); if (k) q[4] = { ...(q[4] || {}), last: k.last, reg: k.last, prev: (q[4] && q[4].prev) || k.prev, src: 'kis', sym: k.sym }; } catch { /* 야후 그대로 */ } }
 
   // 위 시세: 메리츠 실시간으로 덮고, 등락률 기준 = 정규장 중엔 전일 종가 · 그 밖(프리·애프터·주간거래)엔 최근 정규장 종가
   if (!lite) {
