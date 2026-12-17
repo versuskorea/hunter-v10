@@ -67,9 +67,9 @@
     if (+w.pos && L(w.sym)) wv += (L(w.sym) - w.entry) * w.qty;
     r['🌊 SOXL 웨이브'] = wv * fx;
     const m = j.mnq || {}, cf = m.cfg || {};
-    if (L('MNQ') && P('MNQ')) r['📈 MNQ'] = (m.positions || []).reduce((a, q) => a + (+q.qty || 1), 0) * (L('MNQ') - P('MNQ')) * 2 * (+cf.fx || 1360);
+    if (L('MNQ') && P('MNQ')) r['📈 MNQ'] = (m.positions || []).reduce((a, q) => a + (+q.qty || 1), 0) * (L('MNQ') - P('MNQ')) * 2 * fx;   // 실시간 환율
     const mi = j.mnqIntra || {};
-    r['🌀 MNQ 웨이브'] = (mi.trades || []).filter(t => t.d === day).reduce((a, t) => a + (+t.pnl || 0), 0);
+    r['🌀 MNQ 웨이브'] = (mi.trades || []).filter(t => t.d === day).reduce((a, t) => a + (+t.pnl || 0), 0) / (+cf.fx || 1350) * fx;   // 봇 고정환율 → 실시간
     const tot = Object.values(r).reduce((a, b) => a + b, 0);
     const mvp = Object.entries(r).sort((a, b) => b[1] - a[1])[0];
     return { day, by: r, tot, mvp };
