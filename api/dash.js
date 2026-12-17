@@ -149,7 +149,7 @@ export default async function handler(req, res) {
         const pxOf = s => (s === 'SOXL' ? q[0] : s === 'SOXS' ? q[1] : null);
         const val = a => (a && !a.err) ? (a.cash || 0) + Object.entries(a.hold || {}).reduce((t, [s, h]) => t + (h.qty || 0) * ((pxOf(s) && pxOf(s).last) || h.avg || 0), 0) : null;
         const cf = (mnq && mnq.cfg) || {}, mp = (q[4] && q[4].last) || (mnq && mnq.quote && mnq.quote.px) || 0;
-        const unr = ((mnq && mnq.positions) || []).reduce((t, p) => t + (mp - p.entry) * 2 * (+p.qty || 1) * (+cf.fx || 1360), 0);
+        const unr = ((mnq && mnq.positions) || []).reduce((t, p) => t + (mp - p.entry) * 2 * (+p.qty || 1) * q[3].last, 0);   // 실시간 환율
         daily[key] = {
           sn: plan && plan.ledger_E ? Math.round(plan.ledger_E) : null,
           sd: cfg && cfg.seed ? Math.round(+cfg.seed) : null,   // 그날 스나이퍼 시드 (레이스: 장부 − 시드)
