@@ -93,7 +93,7 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:11px;color:var(--dim)}
 </div>
 
 <div id="app" style="display:none">
-  <h1>HUNTER 대시보드 <a href="set.html" style="float:right;font-size:14px;text-decoration:none">⚙️ 설정</a></h1>
+  <h1>HUNTER 대시보드 <a href="set.html" style="float:right;font-size:14px;text-decoration:none">⚙️ 설정</a><a href="#" id="curBtn" style="float:right;font-size:14px;text-decoration:none;margin-right:12px">₩/$</a></h1>
   <div class="sub" id="at">불러오는 중…</div>
   <div class="strip" id="strip"></div>
   <div class="card" id="wx" style="margin-bottom:12px"></div>
@@ -115,7 +115,10 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:11px;color:var(--dim)}
 const $ = s => document.querySelector(s);
 const f2 = x => x == null || isNaN(x) ? '–' : Number(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const f0 = x => x == null || isNaN(x) ? '–' : Math.round(Number(x)).toLocaleString('en-US');
-const usd = x => x == null || isNaN(x) ? '–' : (x < 0 ? '−$' : '$') + f0(Math.abs(x));
+const usdD = x => x == null || isNaN(x) ? '–' : (x < 0 ? '−$' : '$') + f0(Math.abs(x));
+// 금액 표시 통화: 기본 원화(실시간 환율), ₩/$ 버튼으로 달러 보기
+let FXL = 1350; let CUR = 'krw'; try { CUR = localStorage.getItem('cur') || 'krw'; } catch (e) {}
+const usd = x => CUR === 'krw' ? (x == null || isNaN(x) ? '–' : krw(x * FXL)) : usdD(x);
 const krw = x => x == null || isNaN(x) ? '–' : (Math.abs(x) >= 1e8 ? (x / 1e8).toFixed(2) + '억' : f0(x / 1e4) + '만') + '원';
 const pct = (a, b) => (a && b) ? ((a / b - 1) * 100) : null;
 const cls = v => v == null ? '' : v > 0 ? 'up' : v < 0 ? 'dn' : '';
@@ -161,7 +164,7 @@ function acctCard(title, a, px, extra) {
 }
 
 function render(j) {
-  const px = j.px || {}; const fx = j.fx || 1350; window.__PX = px; window.__HOLD = (j.acct1 || {}).hold || {};
+  const px = j.px || {}; const fx = j.fx || 1350; FXL = fx; window.__FX = fx; window.__PX = px; window.__HOLD = (j.acct1 || {}).hold || {};
   $('#at').textContent = '갱신 ' + new Date(j.at).toLocaleString('ko-KR', { hour12: false });
   $('#strip').innerHTML = ['SOXL', 'SOXS', 'QQQ'].map(s => {
     const q = px[s]; if (!q) return '';
@@ -172,7 +175,7 @@ function render(j) {
     const c = pct(q.last, q.prev);
     return `<div class="chip"><span class="k">${nm}</span><b>${fm(q.last)}</b><span class="${cls(c)}">${sg(c)}</span></div>`;
   }).join('');
-  $('#fxTag').textContent = '환율 ' + f0(fx);
+  $('#fxTag').textContent = '환율 ' + f0(fx) + ' (실시간)';
 
   const cards = [];
   // 계좌1 · 계좌2
@@ -184,19 +187,20 @@ function render(j) {
   const m = j.mnq; let mnqKrw = null;
   if (m) {
     // MNQ 보드의 '현재 자산'과 같은 계산: 납입 시드 + 봇 실현 + 웨이브 실현 + 평가손익
-    const it = j.mnqIntra || {}, cf = m.cfg || {}, FXm = +cf.fx || 1360;
+    // 환율: 실시간(fx). 봇이 고정 환율(cf.fx)로 적어 둔 원화 실현손익은 달러로 되돌려 실시간 환율로 다시 환산
+    const it = j.mnqIntra || {}, cf = m.cfg || {}, FXm = fx, cfx = +cf.fx || 1350, conv = v => (+v || 0) / cfx * fx;
     const seedM = (+cf.paid || 0) * 1e4, mpx = (px.MNQ && px.MNQ.last) || (m.quote && m.quote.px) || 0;
     const unrM = (m.positions || []).reduce((a, q) => a + (mpx - q.entry) * 2 * (+q.qty || 1) * FXm, 0);
-    mnqKrw = seedM ? seedM + (+m.realized || 0) + (+it.realized || 0) + unrM : m.equity;
+    mnqKrw = seedM ? seedM + conv(m.realized) + conv(it.realized) + unrM : m.equity;
     const pos = (m.positions || []).length;
     cards.push(`<div class="card"><h2>MNQ <a href="mnq.html" class="tag">보드 →</a></h2>
       <div class="big">${krw(mnqKrw)} <span class="${cls(mnqKrw - seedM)}" style="font-size:14px">${seedM ? sg((mnqKrw / seedM - 1) * 100) : ''}</span></div>
       ${seedM ? row('시드 (납입)', krw(seedM)) : ''}
       ${row('평가손익 (MNQ ' + f2(mpx) + ')', krw(unrM), cls(unrM))}
       ${row('봇 보유', pos + '계약 (' + (m.step || 0) + '티어)')}
-      ${row('봇 실현손익', krw(m.realized), cls(m.realized))}
+      ${row('봇 실현손익', krw(conv(m.realized)), cls(m.realized))}
       ${row('웨이브', it.pos ? (it.pos > 0 ? '롱 ' : '숏 ') + it.qty + '계약 @' + f2(it.entry) : '없음')}
-      ${row('웨이브 누적 실현', krw(it.realized), cls(it.realized))}
+      ${row('웨이브 누적 실현', krw(conv(it.realized)), cls(it.realized))}
       ${row('최근 처리일', esc(m.last_date))}
     </div>`);
   }
@@ -218,7 +222,7 @@ function render(j) {
     $('#feedCard').innerHTML = `<h2>📜 봇 활동 <a href="chart.html?k=feed" class="tag">전체 →</a></h2>` + (F.map(x => `<div class="fd"><span>${x.icon}</span><span class="${x.warn ? 'warn' : ''}">${esc(x.text)}</span><span class="${x.pnl == null ? 'k' : cls(x.pnl)}">${x.pnl == null ? '' : HF.krw(x.pnl)}</span><span class="w">${esc(x.when)}</span></div>`).join('') || '<div class="k">아직 기록 없음</div>');
   } catch (e) { $('#feedCard').innerHTML = '<span class="k">활동 불러오기 실패</span>'; }
   try { HF.alertNew(j); } catch { }
-  $('#totRows').innerHTML = row('계좌1', a1.usd == null ? '–' : usd(a1.usd) + ' · ' + krw(a1.usd * fx)) + row('계좌2', a2.usd == null ? '–' : usd(a2.usd) + ' · ' + krw(a2.usd * fx)) + row('MNQ', krw(mnqKrw));
+  $('#totRows').innerHTML = row('계좌1', a1.usd == null ? '–' : usdD(a1.usd) + ' · ' + krw(a1.usd * fx)) + row('계좌2', a2.usd == null ? '–' : usdD(a2.usd) + ' · ' + krw(a2.usd * fx)) + row('MNQ', krw(mnqKrw));
 
   // 스나이퍼
   const p = j.sniper && j.sniper.plan;
@@ -240,7 +244,11 @@ function render(j) {
       ${row('장부 주식 (주문 전)', f0(p.ledger_sh) + '주')}
       ${row('장부 자산 (주문 전 종가)', usd(p.ledger_E))}
       ${row('계좌 SOXL', soxl == null ? '–' : f0(soxl) + '주')}
-      ${row('EXTRA_SHARES', f0(j.extraShares))}
+      ${(() => { // 장부 밖 주식: 계좌 − 장부를 자동 계산 (EXTRA_SHARES 손으로 안 맞춰도 됨)
+        if (soxl == null || p.ledger_sh == null) return '';
+        const ns = (j.night && j.night.state) || {}, nq = (ns.pos && +ns.pos.qty) || 0, w0 = j.wave || {}, wq = (+w0.pos && w0.sym === 'SOXL') ? (+w0.qty || 0) : 0, ex = soxl - p.ledger_sh;
+        return row('장부 밖 주식 (자동)', (ex >= 0 ? '+' : '') + f0(ex) + '주' + (nq || wq ? ` · 밤돌파 ${f0(nq)} · 웨이브 ${f0(wq)} · 기타 ${f0(ex - nq - wq)}` : ''));
+      })()}
       ${rows ? `<table><tr><th>주문</th><th>방식</th><th>가격</th><th>수량</th></tr>${rows}</table>` : ''}
       ${lp && p.rows ? row('지금가 대비 매도가', p.rows.filter(r => r.side === 'SELL' && r.price).map(r => sg(pct(r.price, lp))).slice(0, 1).join('') || '–') : ''}
     </div>`);
@@ -337,6 +345,7 @@ async function setRatio(k, v) {
 
 load();
 setInterval(load, 60000);
+$('#curBtn').onclick = e => { e.preventDefault(); try { localStorage.setItem('cur', CUR === 'krw' ? 'usd' : 'krw'); } catch (x) {} location.reload(); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });   // 다른 앱 보다 돌아오면 바로 새로고침
 // 카드 아무 데나 누르면 그 카드의 차트(보드)로 이동 — 링크·버튼·펼치기는 원래대로
 document.addEventListener('click', e => {
