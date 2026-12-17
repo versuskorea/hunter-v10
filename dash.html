@@ -191,7 +191,10 @@ function render(j) {
     const it = j.mnqIntra || {}, cf = m.cfg || {}, FXm = fx, cfx = +cf.fx || 1350, conv = v => (+v || 0) / cfx * fx;
     const seedM = (+cf.paid || 0) * 1e4, mpx = (px.MNQ && px.MNQ.last) || (m.quote && m.quote.px) || 0;
     const unrM = (m.positions || []).reduce((a, q) => a + (mpx - q.entry) * 2 * (+q.qty || 1) * FXm, 0);
-    mnqKrw = seedM ? seedM + conv(m.realized) + conv(it.realized) + unrM : m.equity;
+    // 웨이브 실시간 평가손익 (보유 중일 때) + 오늘 웨이브 실현
+    const wUnr = it.pos && it.entry ? Math.sign(+it.pos) * (mpx - it.entry) * 2 * (+it.qty || 1) * FXm : 0;
+    const wToday = conv((it.trades || []).filter(t => t.d === it.day).reduce((a, t) => a + (+t.pnl || 0), 0));
+    mnqKrw = seedM ? seedM + conv(m.realized) + conv(it.realized) + unrM + wUnr : m.equity;
     const pos = (m.positions || []).length;
     cards.push(`<div class="card"><h2>MNQ <a href="mnq.html" class="tag">보드 →</a></h2>
       <div class="big">${krw(mnqKrw)} <span class="${cls(mnqKrw - seedM)}" style="font-size:14px">${seedM ? sg((mnqKrw / seedM - 1) * 100) : ''}</span></div>
@@ -199,7 +202,8 @@ function render(j) {
       ${row('평가손익 (MNQ ' + f2(mpx) + ')', krw(unrM), cls(unrM))}
       ${row('봇 보유', pos + '계약 (' + (m.step || 0) + '티어)')}
       ${row('봇 실현손익', krw(conv(m.realized)), cls(m.realized))}
-      ${row('웨이브', it.pos ? (it.pos > 0 ? '롱 ' : '숏 ') + it.qty + '계약 @' + f2(it.entry) : '없음')}
+      ${row('웨이브', it.pos ? (it.pos > 0 ? '롱 ' : '숏 ') + it.qty + '계약 @' + f2(it.entry) + ' · 평가 ' + krw(wUnr) : '없음', it.pos ? cls(wUnr) : '')}
+      ${row('웨이브 오늘 실현', krw(wToday), cls(wToday))}
       ${row('웨이브 누적 실현', krw(conv(it.realized)), cls(it.realized))}
       ${row('최근 처리일', esc(m.last_date))}
     </div>`);
