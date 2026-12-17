@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI 회의실</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1f;--mute:#76767a;--line:#e4e2dd;--you:#1d1d1f;
+--claude:#c96442;--gpt:#10a37f;--gemini:#4b7bec}
+@media (prefers-color-scheme:dark){:root{--bg:#141416;--card:#1e1e21;--ink:#ececee;--mute:#9a9aa0;--line:#2c2c30;--you:#ececee}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 14px 8px}
+.top{display:flex;align-items:center;gap:8px}
+h1{font-size:17px;margin:0;font-weight:700;letter-spacing:-.2px}
+.sp{flex:1}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:5px 10px;font-size:13px}
+button:disabled{opacity:.45;cursor:default}
+.seats{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.seat{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:4px 8px;background:var(--card);font-size:13px}
+.seat input{margin:0}
+.seat select{font:inherit;font-size:12px;border:none;background:transparent;color:var(--mute);max-width:150px}
+.dot{width:8px;height:8px;border-radius:50%}
+.modes{display:flex;gap:4px;margin-top:8px;font-size:13px;align-items:center}
+.modes label{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:8px;padding:3px 8px;background:var(--card)}
+.modes .hint{color:var(--mute);font-size:12px;margin-left:4px}
+main{max-width:820px;margin:0 auto;padding:14px 14px 150px}
+.msg{margin:0 0 14px}
+.who{font-size:12px;font-weight:700;display:flex;align-items:center;gap:6px;margin-bottom:3px}
+.who small{font-weight:400;color:var(--mute)}
+.bub{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--c,var(--line));border-radius:10px;padding:9px 12px;white-space:normal;word-break:break-word}
+.msg.user .bub{background:transparent;border:none;border-left:3px solid var(--you);border-radius:0;padding:2px 12px}
+.bub p{margin:0 0 .55em}.bub p:last-child{margin:0}
+.bub ul,.bub ol{margin:.2em 0 .55em;padding-left:1.3em}
+.bub code{background:rgba(127,127,127,.15);padding:0 4px;border-radius:4px;font-size:13px}
+.bub h4{margin:.4em 0 .3em;font-size:14px}
+.err{color:#d33}
+.typing{color:var(--mute)}
+.empty{color:var(--mute);text-align:center;margin-top:18vh;font-size:14px}
+.empty b{color:var(--ink)}
+footer{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+.inrow{max-width:820px;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
+textarea{flex:1;font:inherit;resize:none;border:1px solid var(--line);border-radius:12px;padding:9px 12px;background:var(--card);color:var(--ink);min-height:44px;max-height:180px}
+#send{background:var(--ink);color:var(--bg);border:none;border-radius:12px;padding:0 16px;height:44px;font-weight:600}
+.quick{max-width:820px;margin:0 auto 6px;display:flex;gap:6px;overflow-x:auto}
+.quick button{white-space:nowrap;font-size:12px;padding:3px 9px;color:var(--mute)}
+#pinBox{max-width:320px;margin:20vh auto;text-align:center}
+#pinBox input{font:inherit;padding:8px 12px;border:1px solid var(--line);border-radius:10px;width:100%;margin:10px 0;background:var(--card);color:var(--ink)}
+</style>
+</head>
+<body>
+<div id="pinBox" hidden>
+  <h1>AI 회의실</h1>
+  <input id="pinIn" type="password" inputmode="numeric" placeholder="대시보드 PIN">
+  <button onclick="savePin()">들어가기</button>
+</div>
+
+<div id="app" hidden>
+<header>
+  <div class="top">
+    <h1>AI 회의실</h1><span class="sp"></span>
+    <button id="newBtn" onclick="newChat()">새 대화</button>
+  </div>
+  <div class="seats" id="seats"></div>
+  <div class="modes">
+    <label><input type="radio" name="mode" value="debate" checked onchange="saveCfg()">토론</label>
+    <label><input type="radio" name="mode" value="parallel" onchange="saveCfg()">동시</label>
+    <span class="hint" id="modeHint"></span>
+  </div>
+</header>
+
+<main id="log"></main>
+
+<footer>
+  <div class="quick">
+    <button onclick="quick('지금까지 나온 의견을 공통점 · 엇갈리는 점 · 최종 추천 순서로 짧게 정리해줘.')">정리해줘</button>
+    <button onclick="quick('다른 AI 답에서 틀렸거나 빠진 점을 하나씩만 짚어줘.')">서로 반박</button>
+    <button onclick="quick('이걸 실행한다면 이번 주에 할 일 3개만.')">실행 3가지</button>
+  </div>
+  <div class="inrow">
+    <textarea id="q" rows="1" placeholder="질문을 쓰면 세 AI가 같이 답해요"></textarea>
+    <button id="send" onclick="send()">보내기</button>
+  </div>
+</footer>
+</div>
+
+<script>
+const AIS = [
+  { id: 'claude', name: 'Claude', color: 'var(--claude)', models: [
+    ['anthropic/claude-opus-5.5', 'Opus 5.5'], ['anthropic/claude-sonnet-5.5', 'Sonnet 5.5'], ['anthropic/claude-fable-5.2', 'Fable 5.2 (비쌈)']] },
+  { id: 'gpt', name: 'GPT', color: 'var(--gpt)', models: [
+    ['openai/gpt-6.2-sol', 'GPT-6.2 sol'], ['openai/gpt-6.3-astra', 'GPT-6.3 astra (비쌈)'], ['openai/gpt-6.1-terra', 'GPT-6.1 terra (저렴)']] },
+  { id: 'gemini', name: 'Gemini', color: 'var(--gemini)', models: [
+    ['google/gemini-4-neon', 'Gemini 4 neon'], ['google/gemini-4-hydrogen', 'Gemini 4 hydrogen (저렴)'], ['google/gemini-4-carbon', 'Gemini 4 carbon']] },
+];
+const $ = s => document.querySelector(s);
+const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+             set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+let PIN = (() => { try { return localStorage.getItem('dashPin') || ''; } catch { return ''; } })();
+let LOG = ls.get('airoom.log', []);
+let CFG = ls.get('airoom.cfg', { on: { claude: true, gpt: true, gemini: true }, model: {}, mode: 'debate' });
+let busy = false;
+
+function savePin() { PIN = $('#pinIn').value.trim(); try { localStorage.setItem('dashPin', PIN); } catch {} boot(); }
+
+function boot() {
+  if (!PIN) { $('#pinBox').hidden = false; $('#app').hidden = true; return; }
+  $('#pinBox').hidden = true; $('#app').hidden = false;
+  $('#seats').innerHTML = AIS.map(a => `
+    <label class="seat"><input type="checkbox" data-on="${a.id}" ${CFG.on[a.id] !== false ? 'checked' : ''} onchange="saveCfg()">
+      <span class="dot" style="background:${a.color}"></span><b>${a.name}</b>
+      <select data-model="${a.id}" onchange="saveCfg()">${a.models.map(([v, t]) => `<option value="${v}" ${(CFG.model[a.id] || a.models[0][0]) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    </label>`).join('');
+  document.querySelectorAll('[name=mode]').forEach(r => r.checked = r.value === (CFG.mode || 'debate'));
+  hint(); render();
+}
+function saveCfg() {
+  document.querySelectorAll('[data-on]').forEach(c => CFG.on[c.dataset.on] = c.checked);
+  document.querySelectorAll('[data-model]').forEach(s => CFG.model[s.dataset.model] = s.value);
+  CFG.mode = (document.querySelector('[name=mode]:checked') || {}).value || 'debate';
+  ls.set('airoom.cfg', CFG); hint();
+}
+function hint() { $('#modeHint').textContent = CFG.mode === 'debate' ? '차례로 답하며 앞 AI 의견을 보고 말해요' : '셋이 따로 동시에 답해요 (빠름)'; }
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function md(t) {
+  const lines = esc(t).split('\n'); let out = '', list = null;
+  const inline = s => s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  const close = () => { if (list) { out += `</${list}>`; list = null; } };
+  let para = [];
+  const flush = () => { if (para.length) { out += '<p>' + para.map(inline).join('<br>') + '</p>'; para = []; } };
+  for (const l of lines) {
+    let m;
+    if ((m = l.match(/^\s*[-*•]\s+(.*)/))) { flush(); if (list !== 'ul') { close(); out += '<ul>'; list = 'ul'; } out += '<li>' + inline(m[1]) + '</li>'; }
+    else if ((m = l.match(/^\s*\d+[.)]\s+(.*)/))) { flush(); if (list !== 'ol') { close(); out += '<ol>'; list = 'ol'; } out += '<li>' + inline(m[1]) + '</li>'; }
+    else if ((m = l.match(/^#{1,6}\s+(.*)/))) { flush(); close(); out += '<h4>' + inline(m[1]) + '</h4>'; }
+    else if (!l.trim()) { flush(); close(); }
+    else { close(); para.push(l); }
+  }
+  flush(); close(); return out;
+}
+const AI = id => AIS.find(a => a.id === id);
+function bubble(e, i) {
+  if (e.who === 'user') return `<div class="msg user"><div class="who">원장</div><div class="bub">${md(e.text)}</div></div>`;
+  const a = AI(e.who);
+  const body = e.err ? `<span class="err">${esc(e.err)}</span>` : (e.text ? md(e.text) : '<span class="typing">생각 중…</span>');
+  return `<div class="msg" id="m${i}"><div class="who" style="color:${a.color}"><span class="dot" style="background:${a.color}"></span>${a.name} <small>${esc((e.model || '').split('/')[1] || '')}</small></div><div class="bub" style="--c:${a.color}">${body}</div></div>`;
+}
+function render() {
+  $('#log').innerHTML = LOG.length ? LOG.map(bubble).join('') :
+    '<div class="empty"><b>Claude · GPT · Gemini</b>가 한 방에서 같이 답해요.<br>병원 경영, 투자, 무엇이든 물어보세요.</div>';
+}
+function update(i) { const el = document.getElementById('m' + i); if (el) el.outerHTML = bubble(LOG[i], i); }
+function scrollEnd() { window.scrollTo(0, document.body.scrollHeight); }
+
+function systemFor(a) {
+  const others = AIS.filter(x => x.id !== a.id).map(x => x.name).join(', ');
+  return `당신은 ${a.name}입니다. 이 대화방에는 사용자(치과 원장)와 ${others}가 함께 있습니다. ` +
+    `다른 참가자의 발언은 [이름] 머리말이 붙어 전달됩니다. 당신의 답에는 머리말을 붙이지 마세요. ` +
+    `한국어로, 핵심부터 짧게 답하세요. 앞서 다른 AI가 답했다면 같은 말을 반복하지 말고, 동의·반박·보완할 점을 구체적으로 말하세요. ` +
+    `모르는 것은 모른다고 하세요.`;
+}
+function msgsFor(id, upto) {
+  const out = [];
+  for (const e of LOG.slice(0, upto)) {
+    if (e.err || (!e.text && e.who !== 'user')) continue;
+    const role = e.who === id ? 'assistant' : 'user';
+    const content = e.who === id ? e.text : `[${e.who === 'user' ? '원장' : AI(e.who).name}] ${e.text}`;
+    const last = out[out.length - 1];
+    if (last && last.role === role) last.content += '\n\n' + content; else out.push({ role, content });
+  }
+  while (out.length && out[0].role === 'assistant') out.shift();
+  return out;
+}
+
+async function ask(i) {
+  const e = LOG[i], a = AI(e.who);
+  try {
+    const r = await fetch('/api/airoom', { method: 'POST', headers: { 'content-type': 'application/json', 'x-pin': PIN },
+      body: JSON.stringify({ model: e.model, system: systemFor(a), messages: msgsFor(a.id, i) }) });
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 401) { try { localStorage.removeItem('dashPin'); } catch {} PIN = ''; }
+      throw new Error(j.error || ('오류 ' + r.status));
+    }
+    const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', last = 0;
+    for (;;) {
+      const { value, done } = await rd.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let k;
+      while ((k = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, k).trim(); buf = buf.slice(k + 1);
+        if (!line.startsWith('data:')) continue;
+        const d = line.slice(5).trim(); if (d === '[DONE]') continue;
+        try { const j = JSON.parse(d); const t = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content; if (t) e.text = (e.text || '') + t; } catch {}
+      }
+      if (Date.now() - last > 120) { update(i); last = Date.now(); }
+    }
+    if (!e.text) e.err = '빈 답이 왔어요';
+  } catch (err) { e.err = String(err.message || err); }
+  update(i); ls.set('airoom.log', LOG);
+}
+
+async function send() {
+  const q = $('#q').value.trim(); if (!q || busy) return;
+  const seats = AIS.filter(a => CFG.on[a.id] !== false);
+  if (!seats.length) return alert('AI를 하나 이상 켜 주세요');
+  busy = true; $('#send').disabled = true; $('#q').value = ''; grow();
+  LOG.push({ who: 'user', text: q });
+  const idx = seats.map(a => LOG.push({ who: a.id, model: CFG.model[a.id] || a.models[0][0], text: '' }) - 1);
+  render(); scrollEnd();
+  if (CFG.mode === 'parallel') await Promise.all(idx.map(ask));
+  else for (const i of idx) { await ask(i); scrollEnd(); }
+  ls.set('airoom.log', LOG); busy = false; $('#send').disabled = false; scrollEnd();
+  if (!PIN) boot();
+}
+function quick(t) { $('#q').value = t; send(); }
+function newChat() { if (busy) return; if (LOG.length && !confirm('지금 대화를 지우고 새로 시작할까요?')) return; LOG = []; ls.set('airoom.log', LOG); render(); }
+function grow() { const t = $('#q'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 180) + 'px'; }
+$('#q').addEventListener('input', grow);
+$('#q').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && matchMedia('(pointer:fine)').matches) { ev.preventDefault(); send(); } });
+boot();
+</script>
+</body>
+</html>
