@@ -169,7 +169,7 @@ export default async function handler(req, res) {
 
   res.status(200).json({
     ok: true, at: new Date().toISOString(),
-    px: { SOXL: q[0], SOXS: q[1], QQQ: q[2], MNQ: q[4], OIL: q[5], TNX: q[6] }, fx: q[3] ? q[3].last : null,
+    px: { SOXL: q[0], SOXS: q[1], QQQ: q[2], MNQ: q[4], OIL: q[5], TNX: q[6], FX: q[3] }, fx: q[3] ? q[3].last : null,
     acct1, acct2,
     extraShares: Number(vars.EXTRA_SHARES || 0),
     sniper: { plan, cfg },
