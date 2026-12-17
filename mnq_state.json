@@ -204,8 +204,8 @@
   ],
   "realized": 275400.0,
   "step": 0,
-  "equity": 44140996.0,
-  "last_date": "2026-12-16",
+  "equity": 54991280.0,
+  "last_date": "2026-12-17",
   "contract": null,
   "cfg": {
     "buy_pct": 0.5,
@@ -231,18 +231,18 @@
     "dd_mult": 0.5,
     "dd_lb": 126,
     "dd_on": false,
-    "dd_pct": -18.35
+    "dd_pct": -16.75
   },
   "quote": {
-    "px": 26513.25,
-    "p1": 26003.5,
-    "p2": 26238.25,
-    "date": "2026-12-16",
+    "px": 27698.75,
+    "p1": 26513.25,
+    "p2": 26003.5,
+    "date": "2026-12-17",
     "src": "MNQH27/한투 16:00ET",
     "buy_thr": 25873.25,
     "contract": "MNQH27",
-    "total_q": 3,
-    "want": 3,
-    "afford": 5
+    "total_q": 4,
+    "want": 4,
+    "afford": 7
   }
 }
