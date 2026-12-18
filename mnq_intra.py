@@ -34,8 +34,8 @@ USE_VWAP   = B._flag("INTRA_VWAP", "1")
 STATE      = os.getenv("INTRA_STATE", "mnq_intra_state.json")
 BOT_STATE  = os.getenv("STATE_FILE", "mnq_state.json")
 SKIP_DROP  = float(os.getenv("INTRA_SKIP", "0.025") or 0)   # 0=끔
-LOSS_STOP  = int(float(os.getenv("INTRA_LOSS_STOP", "1") or 0))   # 하루 손실 청산 이 횟수면 그날 재진입 안 함 (0=끔, 12/15)
-MAX_TR     = int(float(os.getenv("INTRA_MAX_TRADES", "1") or 0))  # 하루 최대 진입 횟수 (0=제한 없음) — MDD 우선 i1.3
+LOSS_STOP  = int(float(os.getenv("INTRA_LOSS_STOP", "0") or 0))   # 하루 손실 청산 이 횟수면 그날 재진입 안 함 (0=끔, 12/15)
+MAX_TR     = int(float(os.getenv("INTRA_MAX_TRADES", "0") or 0))  # 하루 최대 진입 횟수 (0=제한 없음) — MDD 우선 i1.3
 BAND_K     = float(os.getenv("INTRA_BAND_K", "1.3") or 1)        # 밴드 폭 배수 (1=백테 원본) — 1.3이면 가짜 돌파 덜 탐
 VOLREF     = float(os.getenv("INTRA_VOLREF", "0.006") or 0)      # 12:30 σ가 이 값보다 크면 계약수 × VOLREF/σ (0=끔)
 SKIP_DAYS  = {x.strip() for x in os.getenv("INTRA_SKIP_DAYS", "2026-11-27,2026-12-24").split(",") if x.strip()} | B.NO_TRADE_DAYS   # 휴장·단축장 (봇과 같은 목록)
