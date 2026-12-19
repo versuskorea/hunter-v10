@@ -77,12 +77,12 @@ export async function price(tok, sym, session) {
 }
 
 export async function order(tok, side, sym, qty, kind, px) {
-  // kind: LIMIT | MOC
+  // kind: LIMIT | MOC | LOC (LOC 코드는 sniper-bot broker.py 와 같음: 32/7)
   const ex = EXCH[SYMBOL_EXCH[sym] || 'AX'];
-  const cls = kind === 'MOC' ? '34' : '01';
+  const cls = kind === 'MOC' ? '34' : kind === 'LOC' ? '32' : '01';
   const body = {
     ovrs_stck_symb_iscd: sym, ovrs_exch_vndr_idno: ex, oder_cls_code: cls,
-    oder_cond_cls_code: kind === 'MOC' ? '7' : '0', odqt: qty,
+    oder_cond_cls_code: kind === 'MOC' || kind === 'LOC' ? '7' : '0', odqt: qty,
     ovrs_stck_oder_prc: kind === 'MOC' ? 0 : Number(px.toFixed(2)),
   };
   const path = side === 'BUY' ? '/trading/v1/overseas/orders/buy' : '/trading/v1/overseas/orders/sell';
