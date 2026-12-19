@@ -4,7 +4,7 @@
 //   1) 앤트로픽(ANT) 현재가가 이동평균 아래면 비중 0 (전량 정리).
 //      이동평균은 ANTVT_MA일(기본 200). 데이터가 모자라면 50일 → 20일 순으로 짧은 선을 쓴다.
 //   2) 최근 20거래일 변동성(연환산)으로 비중 = 목표 ÷ 변동성, 최대 100%. 목표 ANTVT_TARGET (기본 0.6).
-//      2배 상품(ANTVT_SYM, 기본 ANTO) 일봉이 21개 이상이면 그걸로, 아니면 ANT 수익률 × 2 로 계산.
+//      변동성은 본주(ANT) 일간 수익률 × 2 로 계산 (2배 상품 일봉은 액면병합 때 야후 값이 튈 수 있어서).
 //   3) 지금 비중과 ANTVT_BAND(기본 0.10) 넘게 차이 나거나 비중 0 이 되면 그날 15:50 ET 가격으로 맞춘다.
 //
 // 실행: Vercel Cron (19:50, 20:50 UTC 평일) → 미국 시간 15:40~17:00 사이 첫 실행만 매매.
@@ -72,9 +72,8 @@ export async function signalFor(und, sym, target, maWant) {
   const maN = [maWant, 50, 20].find(n => C.length >= n) || 0;
   const ma = maN ? C.slice(-maN).reduce((a, b) => a + b, 0) / maN : null;
   const L = lev.map(b => b.c);
-  let rets, volSrc;
-  if (L.length >= 21) { rets = L.slice(-21).map((c, i, a) => (i ? c / a[i - 1] - 1 : null)).slice(1); volSrc = sym; }
-  else { rets = C.slice(-21).map((c, i, a) => (i ? 2 * (c / a[i - 1] - 1) : null)).slice(1); volSrc = und + '×2'; }
+  // 변동성은 본주 수익률 × 2 로 계산 (2배 상품 일봉은 액면병합 때문에 야후 값이 튀는 경우가 있음)
+  const rets = C.slice(-21).map((c, i, a) => (i ? 2 * (c / a[i - 1] - 1) : null)).slice(1), volSrc = und + '×2';
   const vol = annVol(rets);
   const up = ma == null ? true : px > ma;
   const w = up && vol > 0 ? Math.min(1, target / vol) : 0;
