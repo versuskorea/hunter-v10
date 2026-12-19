@@ -16,6 +16,7 @@ import * as V from './_ghvars.js';
 import { pushAll } from './_push.js';
 import { clock, tick } from './_manual_core.js';
 import { plan as makePlan, arm, stopHit, sxPlan, PX, ddMult } from './_bo_core.js';
+import { reservedCash } from './_antlive.js';
 
 const SYM = 'SOXL', SX = 'SOXS';
 const num = (v, d) => (v === undefined || v === '' || isNaN(Number(v)) ? d : Number(v));
@@ -99,7 +100,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
   try {
     // 1) 계좌
     if (mode === 'LIVE') {
-      const hd = await broker.holdings(); qty = (hd[SYM] && hd[SYM].qty) || 0; sq = (hd[SX] && hd[SX].qty) || 0; cash = await broker.cash();
+      const hd = await broker.holdings(); qty = (hd[SYM] && hd[SYM].qty) || 0; sq = (hd[SX] && hd[SX].qty) || 0; cash = Math.max(0, (await broker.cash()) - reservedCash(vars));   // 앤트로픽 적립·바구니 몫은 빼고
     } else {
       if (!S.paper) S.paper = { cash: num(vars.BO_PAPER_CASH, 100000), qty: 0, start: num(vars.BO_PAPER_CASH, 100000) };
       qty = S.paper.qty; sq = S.paper.sq || 0; cash = S.paper.cash;
