@@ -5,18 +5,20 @@
 //      이동평균은 ANTVT_MA일(기본 200). 데이터가 모자라면 50일 → 20일 순으로 짧은 선을 쓴다.
 //   2) 최근 20거래일 변동성(연환산)으로 비중 = 목표 ÷ 변동성, 최대 100%. 목표 ANTVT_TARGET (기본 0.6).
 //      변동성은 본주(ANT) 일간 수익률 × 2 로 계산 (2배 상품 일봉은 액면병합 때 야후 값이 튈 수 있어서).
-//   3) 지금 비중과 ANTVT_BAND(기본 0.10) 넘게 차이 나거나 비중 0 이 되면 그날 15:50 ET 가격으로 맞춘다.
+//   3) 지금 비중과 ANTVT_BAND(기본 0.10) 넘게 차이 나거나 비중 0 이 되면 그날 15:40 ET 가격으로 맞춘다.
 //
-// 실행: Vercel Cron (19:50, 20:50 UTC 평일) → 미국 시간 15:40~17:00 사이 첫 실행만 매매.
+// 실행: Vercel Cron (19:40, 20:40 UTC 평일) → 미국 시간 15:35~17:00 사이 첫 실행만 매매 (LIVE 는 15:48 까지만).
 // 조회: GET + x-pin 헤더 → 상태와 오늘 신호 (매매 안 함).
 // GitHub Variables
-//   ANTVT_MODE   OFF | PAPER (기본 PAPER) — 실제 주문 기능은 없음
+//   ANTVT_MODE   OFF | PAPER (기본) | LIVE — LIVE 면 ANTVT_LIVE_BOOKS(기본 basket,dca) 장부를 계좌2(메리츠)에 LOC 로 실제 주문. 자세한 건 _antlive.js
+//   ANTVT_SLIP   LIVE LOC 지정가 여유폭 (기본 0.02)
 //   ANTVT_SEED   가상 시작 금액 달러 (기본 100000)
 //   ANTVT_STATE  봇 상태 (건드리지 않기) — 장부 두 개: lump(거치식), dca(적립식)
-// 입금: POST {action:'deposit', book:'dca', amt} + x-pin → 그날 15:50 판단 때 비중에 맞춰 바로 투입.
+// 입금: POST {action:'deposit', book:'dca', amt} + x-pin → 그날 15:40 판단 때 비중에 맞춰 바로 투입.
 //       POST {action:'undo', book} → 마지막 입금 취소 (그 뒤 매매가 없을 때만).
 import * as V from './_ghvars.js';
 import { pushAll } from './_push.js';
+import { liveBooks, loadLive, liveBroker, reconcile, placeOrders } from './_antlive.js';
 
 const num = (v, d) => (v === undefined || v === '' || isNaN(Number(v)) ? d : Number(v));
 const f2 = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
@@ -151,12 +153,42 @@ export async function runOnce(vars, saveVar, now = new Date()) {
   const mode = String(vars.ANTVT_MODE || 'PAPER').trim().toUpperCase();
   if (mode === 'OFF') return { skip: 'OFF' };
   const et = etNow(now);
-  if (!(et.min >= 15 * 60 + 40 && et.min <= 17 * 60)) return { skip: `시간 아님 (${et.date} ${Math.floor(et.min / 60)}:${String(et.min % 60).padStart(2, '0')} ET)` };
+  if (!(et.min >= 15 * 60 + 35 && et.min <= 17 * 60)) return { skip: `시간 아님 (${et.date} ${Math.floor(et.min / 60)}:${String(et.min % 60).padStart(2, '0')} ET)` };
   const st = loadState(vars, et.date);
   if (st.last === et.date) return { skip: '오늘 이미 함' };
+  const lb = liveBooks(vars);
+  if (lb.length && et.min > 15 * 60 + 48) {
+    await tg(`⚠️ 앤트로픽·바구니 LIVE: 판단 시간이 늦어서(${Math.floor(et.min / 60)}:${String(et.min % 60).padStart(2, '0')} ET) LOC 마감에 못 대요 → 오늘은 쉼`);
+    st.last = et.date; await saveVar('ANTVT_STATE', JSON.stringify(st));
+    return { skip: 'LOC 시간 지남' };
+  }
   const s = await signal(vars);
   if (s.date !== et.date || s.levDate !== et.date) return { skip: `오늘 시세 없음 (휴장?) ANT ${s.date} / ${s.sym} ${s.levDate}` };
-  const band = num(vars.ANTVT_BAND, 0.10), msgs = [];
+  const band = num(vars.ANTVT_BAND, 0.10), msgs = [], q = `${et.date.slice(0, 4)}Q${Math.floor((+et.date.slice(5, 7) - 1) / 3) + 1}`;
+  const bk = loadBasket(vars, et.date);
+  let sigs = {};
+  try { sigs = await basketSignals(vars, bk); } catch (e) { msgs.push('바구니 신호 오류: ' + e.message); }
+
+  // LIVE: 계좌2 확인 → 지난 주문 체결 반영
+  let L = null, broker = null, hold = {}, cash = 0;
+  if (lb.length) {
+    L = loadLive(vars);
+    try {
+      broker = liveBroker(vars, saveVar);
+      hold = await broker.holdings(); cash = await broker.cash();
+      const closes = {};
+      await reconcile({ L, lb, st, bk, hold, msgs, closeOf: async (sym, d) => {
+        closes[sym] ||= await daily(sym);
+        const b = closes[sym].find(x => x.date === d); return b ? b.c : null;
+      } });
+    } catch (e) {
+      msgs.push('⚠️ 계좌2 연결 실패 → 오늘은 가상으로만 기록: ' + e.message.slice(0, 150));
+      broker = null;
+    }
+  }
+  const allocs = [];   // LIVE 장부 매매 {bk, sym, dq, p}
+
+  // 앤트로픽 장부 (거치식·적립식)
   for (const [k, b] of Object.entries(st.books)) {
     const pl = planBook(b, s, band), p = pl.p;
     if (pl.dq !== 0) {
@@ -164,47 +196,74 @@ export async function runOnce(vars, saveVar, now = new Date()) {
       b.trades.push({ d: et.date, side: pl.dq > 0 ? 'BUY' : 'SELL', q: Math.abs(pl.dq), p, w: +s.w.toFixed(3), why: pl.why });
       b.trades = b.trades.slice(-200);
       msgs.push(`${BOOKS[k] || k} ${pl.dq > 0 ? '매수' : '매도'} ${Math.abs(pl.dq)}주 @${f2(p)} (${pl.why})`);
+      if (k === 'dca' && lb.includes('dca')) allocs.push({ bk: 'dca', sym: s.sym, dq: pl.dq, p });
     }
+    if (k === 'dca') b.sym = s.sym;
     b.force = false;
-    const eq = b.cash + b.qty * p;
+  }
+
+  // 바구니
+  try {
+    if (bk.rebal && bk.rebal !== q) {                 // 분기 첫 판단일: 칸별 금액을 같게
+      const pl0 = planBasket(bk, sigs, band), n = Object.keys(bk.slots).length;
+      for (const [u, x] of Object.entries(bk.slots)) { const g = sigs[u]; if (!g || g.err) continue; x.cash = pl0.eq / n - x.qty * g.levPx; x.force = true; }
+      msgs.push(`바구니 분기 리밸런싱 (${q})`);
+    }
+    bk.rebal = q;
+    for (const [u, x] of Object.entries(bk.slots)) {
+      const g = sigs[u]; if (!g || g.err || g.levDate !== et.date) continue;
+      const pl = planBook({ ...x, deps: [] }, g, band);
+      if (pl.dq !== 0) {
+        x.cash -= pl.dq * g.levPx; x.qty += pl.dq;
+        bk.trades.push({ d: et.date, u, sym: x.sym, side: pl.dq > 0 ? 'BUY' : 'SELL', q: Math.abs(pl.dq), p: g.levPx, w: +g.w.toFixed(3), why: pl.why });
+        msgs.push(`바구니 ${x.sym} ${pl.dq > 0 ? '매수' : '매도'} ${Math.abs(pl.dq)}주 @${f2(g.levPx)} (${pl.why})`);
+        if (lb.includes('basket')) allocs.push({ bk: 'basket:' + u, sym: x.sym, dq: pl.dq, p: g.levPx });
+      }
+      x.force = false;
+    }
+    bk.trades = bk.trades.slice(-300); bk.pending = false;
+  } catch (e) { msgs.push('바구니 오류: ' + e.message); }
+
+  // LIVE: 실제 주문 (계좌2 연결이 안 되면 장부 매매를 되돌려 계좌와 어긋나지 않게)
+  if (lb.length) {
+    if (broker) {
+      const pxOf = sym => (sym === s.sym ? s.levPx : (Object.values(sigs).find(g => g && g.sym === sym) || {}).levPx);
+      await placeOrders({ L, date: et.date, allocs, pxOf, broker, hold, cash, st, bk, slip: num(vars.ANTVT_SLIP, 0.02), msgs });
+    } else {
+      L.orders = []; L.date = et.date;
+      for (const a of allocs) {
+        const x = a.bk === 'dca' ? st.books.dca : bk.slots[a.bk.slice(7)];
+        x.qty -= a.dq; x.cash += a.dq * a.p;
+        const list = a.bk === 'dca' ? x.trades : bk.trades;
+        for (let i = list.length - 1; i >= 0; i--) if (list[i].d === et.date && (a.bk === 'dca' || list[i].u === a.bk.slice(7))) { list.splice(i, 1); break; }
+      }
+      if (allocs.length) msgs.push('↩️ 계좌2 주문을 못 내서 LIVE 장부 매매를 되돌렸어요');
+    }
+    L.log = [{ d: et.date, msgs: msgs.filter(m => /계좌2/.test(m)) }, ...L.log].slice(0, 30);
+    await saveVar('ANTVT_LIVE_STATE', JSON.stringify(L));
+  }
+
+  // 기록
+  for (const [k, b] of Object.entries(st.books)) {
+    const eq = b.cash + b.qty * s.levPx;
     if (eq > 0 || b.qty) {
       b.start ||= et.date;
-      b.hist.push({ d: et.date, eq: Math.round(eq * 100) / 100, inv: pl.inv, w: +(eq > 0 ? b.qty * p / eq : 0).toFixed(3) });
+      b.hist.push({ d: et.date, eq: Math.round(eq * 100) / 100, inv: b.deps.reduce((a, x) => a + x.amt, 0), w: +(eq > 0 ? b.qty * s.levPx / eq : 0).toFixed(3) });
       b.hist = b.hist.slice(-500);
     }
   }
   st.last = et.date;
   await saveVar('ANTVT_STATE', JSON.stringify(st));
-  // 바구니
-  try {
-    const bk = loadBasket(vars, et.date), sigs = await basketSignals(vars, bk), q = `${et.date.slice(0, 4)}Q${Math.floor((+et.date.slice(5, 7) - 1) / 3) + 1}`;
-    if (bk.rebal && bk.rebal !== q) {                 // 분기 첫 판단일: 칸별 금액을 같게
-      const pl0 = planBasket(bk, sigs, band), n = Object.keys(bk.slots).length;
-      for (const [u, s] of Object.entries(bk.slots)) { const g = sigs[u]; if (!g || g.err) continue; s.cash = pl0.eq / n - s.qty * g.levPx; s.force = true; }
-      msgs.push(`바구니 분기 리밸런싱 (${q})`);
-    }
-    bk.rebal = q;
-    for (const [u, s] of Object.entries(bk.slots)) {
-      const g = sigs[u]; if (!g || g.err || g.levDate !== et.date) continue;
-      const pl = planBook({ ...s, deps: [] }, g, band);
-      if (pl.dq !== 0) {
-        s.cash -= pl.dq * g.levPx; s.qty += pl.dq;
-        bk.trades.push({ d: et.date, u, sym: s.sym, side: pl.dq > 0 ? 'BUY' : 'SELL', q: Math.abs(pl.dq), p: g.levPx, w: +g.w.toFixed(3), why: pl.why });
-        msgs.push(`바구니 ${s.sym} ${pl.dq > 0 ? '매수' : '매도'} ${Math.abs(pl.dq)}주 @${f2(g.levPx)} (${pl.why})`);
-      }
-      s.force = false;
-    }
-    bk.trades = bk.trades.slice(-300); bk.pending = false;
-    const pb = planBasket(bk, sigs, band);
-    bk.hist.push({ d: et.date, eq: Math.round(pb.eq * 100) / 100, inv: pb.inv }); bk.hist = bk.hist.slice(-500);
-    await saveVar('BASKET_STATE', JSON.stringify(bk));
-  } catch (e) { msgs.push('바구니 오류: ' + e.message); }
+  const pb = planBasket(bk, sigs, band);
+  if (pb.inv > 0 || pb.eq > 0) { bk.hist.push({ d: et.date, eq: Math.round(pb.eq * 100) / 100, inv: pb.inv }); bk.hist = bk.hist.slice(-500); }
+  await saveVar('BASKET_STATE', JSON.stringify(bk));
+
   if (msgs.length) {
     const sum = Object.entries(st.books).map(([k, b]) => {
       const eq = b.cash + b.qty * s.levPx, inv = b.deps.reduce((a, x) => a + x.amt, 0);
       return `${BOOKS[k] || k} $${f2(eq)}${inv > 0 ? ` (${((eq / inv - 1) * 100).toFixed(1)}%)` : ''}`;
-    }).join(' · ');
-    await tg(`🧪 앤트로픽 변동성 [${mode}] ${s.sym}\n${msgs.join('\n')}\n목표 비중 ${(s.w * 100).toFixed(0)}% · 변동성 ${(s.vol * 100).toFixed(0)}% · ANT ${s.up ? '>' : '<'} ${s.maN}일선\n${sum}`);
+    }).join(' · ') + ` · 바구니 $${f2(pb.eq)}`;
+    await tg(`🧪 앤트로픽·바구니 [${lb.length ? 'LIVE ' + lb.join('+') : mode}]\n${msgs.join('\n')}\n앤트로픽 목표 ${(s.w * 100).toFixed(0)}% · 변동성 ${(s.vol * 100).toFixed(0)}% · ANT ${s.up ? '>' : '<'} ${s.maN}일선\n${sum}`);
   }
   return { ok: true, msgs };
 }
@@ -239,6 +298,7 @@ export default async function handler(req, res) {
           for (const s of Object.values(bk.slots)) s.cash -= dp.amt / n;
           bk.deps.pop(); bk.pending = false;
         } else if (body.action === 'reset') {
+          if (liveBooks(vars).includes('basket') && Object.values(bk.slots).some(x => x.qty > 0)) return res.status(400).json({ ok: false, error: '계좌2에 실제로 들고 있어서 리셋 못 해요. 먼저 다 팔아 주세요' });
           await saveVar('BASKET_STATE', JSON.stringify(emptyBasket(basketList(vars), today)));
           return res.status(200).json({ ok: true });
         } else return res.status(400).json({ ok: false, error: 'action?' });
@@ -256,6 +316,9 @@ export default async function handler(req, res) {
         if (!dp || !b.force) return res.status(400).json({ ok: false, error: '취소할 입금이 없거나 이미 매매에 반영됐어요' });
         if (b.cash < dp.amt) return res.status(400).json({ ok: false, error: '현금이 모자라요' });
         b.cash -= dp.amt; b.deps.pop();
+      } else if (body.action === 'reset' && body.book === 'dca') {
+        if (liveBooks(vars).includes('dca') && b.qty > 0) return res.status(400).json({ ok: false, error: '계좌2에 실제로 들고 있어서 리셋 못 해요. 먼저 다 팔아 주세요' });
+        st.books.dca = { seed: 0, cash: 0, qty: 0, trades: [], hist: [], deps: [], start: today };
       } else return res.status(400).json({ ok: false, error: 'action?' });
       await saveVar('ANTVT_STATE', JSON.stringify(st));
       return res.status(200).json({ ok: true });
@@ -263,7 +326,9 @@ export default async function handler(req, res) {
     const st = loadState(vars, today), band = num(vars.ANTVT_BAND, 0.10), bk = loadBasket(vars, today);
     const [s, sigs] = await Promise.all([signal(vars), basketSignals(vars, bk)]);
     const plans = Object.fromEntries(Object.entries(st.books).map(([k, b]) => [k, planBook(b, s, band)]));
+    const lb = liveBooks(vars), L = loadLive(vars);
     return res.status(200).json({ ok: true, mode: String(vars.ANTVT_MODE || 'PAPER').toUpperCase(), band, state: st, plans, signal: s,
+      live: { books: lb, date: L.date || null, orders: L.orders, log: L.log.slice(0, 10) },
       basket: { state: bk, sigs, plan: planBasket(bk, sigs, band) } });
   } catch (e) {
     return res.status(500).json({ ok: false, error: e.message });
