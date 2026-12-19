@@ -50,6 +50,42 @@ function spark(h) {
     + `<div class="sub" style="display:flex;justify-content:space-between"><span>${h[0].d}</span><span>${h[h.length - 1].d}</span></div>`;
 }
 
+const BN = { lump: '거치식', dca: '적립식' };
+async function post(body) {
+  const r = await fetch('/api/antvt', { method: 'POST', headers: { 'content-type': 'application/json', 'x-pin': PIN }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!j.ok) alert(j.error || ('오류 ' + r.status));
+  load();
+}
+function deposit(book) {
+  const v = Number(($('#amt_' + book) || {}).value);
+  if (!(v > 0)) return;
+  if (!confirm(`${BN[book]}에 $${v.toLocaleString()} 입금할까요? (가상)`)) return;
+  post({ action: 'deposit', book, amt: v });
+}
+function undo(book) { if (confirm('마지막 입금을 취소할까요?')) post({ action: 'undo', book }); }
+
+function bookCard(k, b, pl, s, mode) {
+  const eq = pl.eq, inv = pl.inv, pnl = eq - inv;
+  const order = pl.dq ? `<b class="${pl.dq > 0 ? 'up' : 'dn'}">${pl.dq > 0 ? '매수' : '매도'} ${Math.abs(pl.dq).toLocaleString()}주</b> · 약 ${usd(Math.abs(pl.dq) * pl.p)} <span class="sub">(${pl.why})</span>`
+    : `<span class="sub">${pl.why}</span>`;
+  const tr = (b.trades || []).slice().reverse().slice(0, 30);
+  const deps = (b.deps || []).slice().reverse();
+  return `<div class="card"><h2>${BN[k]} <span class="tag">${mode}</span></h2>
+    <div class="big">${usd(eq)}</div>
+    <div class="sub">넣은 돈 ${usd(inv)} → <b class="${cls(pnl)}">${(pnl >= 0 ? '+' : '−') + usd(Math.abs(pnl))} (${inv > 0 ? pc(eq / inv - 1) : '–'})</b></div>
+    <div class="row"><span>보유</span><span>${(b.qty || 0).toLocaleString()}주 · 현금 ${usd(b.cash)}</span></div>
+    <div class="row"><span>지금 비중 → 목표</span><span>${(pl.cur * 100).toFixed(0)}% → ${(s.w * 100).toFixed(0)}%</span></div>
+    <div class="row"><span>오늘 15:50 예상 주문</span><span>${order}</span></div>
+    ${spark(b.hist)}
+    ${k === 'dca' ? `<div style="margin-top:10px;display:flex;gap:8px;align-items:center"><input id="amt_dca" type="number" inputmode="decimal" placeholder="이번 달 입금액 $" style="flex:1"><button onclick="deposit('dca')">입금</button></div>
+      <div class="note" style="margin-top:6px">입금하면 그날 15:50에 목표 비중만큼 바로 사고, 나머지는 현금으로 대기해요. 금액은 매달 달라도 돼요.</div>` : ''}
+    ${deps.length ? `<details style="margin-top:8px"><summary class="sub">입금 기록 ${deps.length}건</summary><table><tr><th>날짜</th><th>금액</th></tr>${deps.map(x => `<tr><td>${x.d}</td><td>${usd(x.amt)}</td></tr>`).join('')}</table>${b.force && k === 'dca' ? `<button style="margin-top:6px;background:#333" onclick="undo('dca')">마지막 입금 취소</button>` : ''}</details>` : ''}
+    <details style="margin-top:8px"${tr.length ? ' open' : ''}><summary class="sub">매매 기록 ${tr.length}건</summary>
+    ${tr.length ? `<table><tr><th>날짜</th><th>구분</th><th>수량</th><th>가격</th><th>비중</th></tr>${tr.map(t => `<tr><td>${t.d}</td><td class="${t.side === 'BUY' ? 'up' : 'dn'}">${t.side === 'BUY' ? '매수' : '매도'}</td><td>${t.q}</td><td>${f2(t.p)}</td><td>${(t.w * 100).toFixed(0)}%</td></tr>`).join('')}</table>` : '<div class="note">아직 없음</div>'}</details>
+  </div>`;
+}
+
 async function load() {
   if (!PIN) { $('#pin').style.display = 'block'; $('#sub').textContent = 'PIN 을 넣어 주세요'; return; }
   const r = await fetch('/api/antvt', { headers: { 'x-pin': PIN } });
@@ -57,34 +93,23 @@ async function load() {
   const j = await r.json();
   if (!j.ok) { $('#sub').textContent = '오류: ' + (j.error || r.status); return; }
   $('#pin').style.display = 'none';
-  const s = j.signal, st = j.state || {}, seed = st.seed || j.seed;
-  const px = s.levPx, eq = (st.cash ?? seed) + (st.qty || 0) * px, cur = eq > 0 ? (st.qty || 0) * px / eq : 0;
-  $('#sub').textContent = `${j.mode === 'PAPER' ? '가상 운용' : j.mode} · ${s.sym} · 시작 ${st.start || '아직 (첫 실행 전)'} · 시세 ${s.date}`;
-  const tr = (st.trades || []).slice().reverse();
+  const s = j.signal, st = j.state, P = j.plans;
+  $('#sub').textContent = `${j.mode === 'PAPER' ? '가상 운용' : j.mode} · ${s.sym} ${f2(s.levPx)} · 시세 ${s.date}`;
   $('#app').innerHTML = `
-  <div class="card"><h2>가상 자산 <span class="tag">${j.mode}</span></h2>
-    <div class="big">${usd(eq)}</div>
-    <div class="sub">시작 ${usd(seed)} → <b class="${cls(eq / seed - 1)}">${pc(eq / seed - 1)}</b> · 보유 ${st.qty || 0}주 · 현금 ${usd(st.cash ?? seed)}</div>
-    ${spark(st.hist)}
-  </div>
   <div class="card"><h2>오늘 신호</h2>
     <div class="row"><span>목표 비중</span><b>${(s.w * 100).toFixed(0)}%</b></div>
     <div class="bar"><i style="width:${Math.round(s.w * 100)}%"></i></div>
-    <div class="row"><span>지금 비중</span><span>${(cur * 100).toFixed(0)}%</span></div>
     <div class="row"><span>추세 (ANT ${f2(s.ant)} vs ${s.maN ? s.maN + '일선 ' + f2(s.ma) : '이동평균 없음'})</span><span class="${s.up ? 'ok' : 'warn'}">${s.up ? '위 → 보유' : '아래 → 정리'}</span></div>
     <div class="row"><span>최근 20일 변동성 (${s.volSrc})</span><span>${(s.vol * 100).toFixed(0)}%</span></div>
     <div class="row"><span>목표 변동성 · 맞추는 폭</span><span>${(s.target * 100).toFixed(0)}% · ±${(j.band * 100).toFixed(0)}%p</span></div>
-    <div class="row"><span>${s.sym} 가격</span><span>${f2(px)}</span></div>
   </div>
-  <div class="card"><h2>매매 기록</h2>
-    ${tr.length ? `<table><tr><th>날짜</th><th>구분</th><th>수량</th><th>가격</th><th>비중</th></tr>${tr.map(t => `<tr><td>${t.d}</td><td class="${t.side === 'BUY' ? 'up' : 'dn'}">${t.side === 'BUY' ? '매수' : '매도'}</td><td>${t.q}</td><td>${f2(t.p)}</td><td>${(t.w * 100).toFixed(0)}%</td></tr>`).join('')}</table>` : '<div class="note">아직 없음</div>'}
-  </div>
+  ${['lump', 'dca'].map(k => bookCard(k, st.books[k], P[k], s, j.mode)).join('')}
   <div class="card note">
     <b>규칙</b><br>
-    · 매일 미국 장 마감 10분 전(15:50 ET)에 한 번 판단해요.<br>
+    · 매일 미국 장 마감 10분 전(15:50 ET)에 한 번 판단해요. 장부 두 개(거치식·적립식)가 같은 신호로 따로 움직여요.<br>
     · ANT 가 이동평균 아래면 전량 정리 (200일선, 데이터가 모자라면 50일 → 20일선).<br>
-    · 비중 = 목표 변동성 ÷ 최근 20일 변동성 (최대 100%). 지금 비중과 10%p 넘게 차이 날 때만 맞춰요.<br>
-    · 가상 운용이라 실제 주문은 나가지 않아요. 엔비디아 2배 백테스트(2016~ 연 103% / MDD −41%)에서 고른 규칙이에요.
+    · 비중 = 목표 변동성 ÷ 최근 20일 변동성 (최대 100%). 지금 비중과 10%p 넘게 차이 날 때만 맞추고, 입금한 날은 바로 맞춰요.<br>
+    · 가상 운용이라 실제 주문은 나가지 않아요.
   </div>`;
 }
 load();
