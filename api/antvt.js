@@ -83,10 +83,10 @@ export function signal(vars) {
   return signalFor('ANT', String(vars.ANTVT_SYM || 'ANTO').trim().toUpperCase(), num(vars.ANTVT_TARGET, 0.6), num(vars.ANTVT_MA, 200));
 }
 
-// ── 바구니: AI 인프라 2배 여러 종목을 같은 비율로 나눠 종목마다 변동성 맞추기 ──
-// BASKET_LIST "NVDA:NVDL,AMD:AMDL,TSM:TSMX,MU:MUU,AVGO:AVL" · BASKET_SEED (기본 100000) · 분기 첫 판단일에 칸별 금액을 같게 다시 나눔
+// ── 바구니: 미래 성장 2배 여러 종목을 같은 비율로 나눠 종목마다 변동성 맞추기 ──
+// BASKET_LIST "ANT:ANTO,NVDA:NVDL,SPCX:SPCH,TSM:TSMX,TSLA:TSLL" (본주:2배 상품) · BASKET_SEED (기본 100000) · 분기 첫 판단일에 칸별 금액을 같게 다시 나눔
 export function basketList(vars) {
-  return String(vars.BASKET_LIST || 'NVDA:NVDL,AMD:AMDL,TSM:TSMX,MU:MUU,AVGO:AVL').split(',').map(x => x.trim().toUpperCase().split(':')).filter(x => x[0] && x[1]);
+  return String(vars.BASKET_LIST || 'ANT:ANTO,NVDA:NVDL,SPCX:SPCH,TSM:TSMX,TSLA:TSLL').split(',').map(x => x.trim().toUpperCase().split(':')).filter(x => x[0] && x[1]);
 }
 export function loadBasket(vars, today) {
   let b = {};
