@@ -9,7 +9,7 @@
 //   BO_SLIP        매수·시가매도 지정가 여유폭 (기본 0.005)
 //   BO_STOP_SLIP   밤사이 손절 지정가 여유폭 (기본 0.01)
 //   BO_WAIT_MIN    지정가 미체결 시 취소까지 분 (기본 1)
-//   BO_STATE       봇 상태 (건드리지 않기) · BO_TOKEN 메리츠 토큰 캐시 (암호화)
+//   BO_STATE       봇 상태 (건드리지 않기, trades = 끝난 매매 기록) · BO_TOKEN 메리츠 토큰 캐시 (암호화)
 import crypto from 'node:crypto';
 import * as M from './_meritz.js';
 import * as V from './_ghvars.js';
@@ -256,7 +256,8 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
         const pl = (S.pos.proceeds || 0) - S.pos.cost;
         const eq = S.paper.cash;
         say.push(`${tag}🏁 끝 손익 ${pl >= 0 ? '+' : ''}$${fmt(pl)} (${pct(pl / S.pos.cost)}) · 가상자산 $${fmt(eq)} (시작 대비 ${pct(eq / S.paper.start - 1)})`);
-      } else say.push(`${tag}🏁 ${SYM} 정리 끝 (${S.pos.date} 매수분)`);
+        rec({ sym: SYM, mode: S.pos.mode, in: S.pos.date, out: et.date, qty: S.pos.qty, entry: S.pos.cost / (S.pos.qty || 1), pl, r: pl / S.pos.cost, eq });
+      } else { say.push(`${tag}🏁 ${SYM} 정리 끝 (${S.pos.date} 매수분)`); rec({ sym: SYM, mode: S.pos.mode, in: S.pos.date, out: et.date, qty: S.pos.qty, entry: S.pos.entry }); }
       S.pos = null; S.want = null;
     }
 
@@ -269,6 +270,12 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
     S.errMsg = m; log.push(m);
   }
   return finish();
+
+  function rec(t) {   // 끝난 매매 기록 (차트 페이지 목록용, 최근 200건)
+    for (const k of ['entry', 'pl', 'eq']) if (t[k] != null) t[k] = Math.round(t[k] * 100) / 100;
+    if (t.r != null) t.r = Math.round(t.r * 10000) / 10000;
+    S.trades = [...(S.trades || []), t].slice(-200);
+  }
 
   async function soxsLeg() {
     const X = S.sx;
@@ -356,7 +363,8 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
       if (mode !== 'LIVE' && X.pos.cost) {
         const pl = (X.pos.proceeds || 0) - X.pos.cost;
         say.push(`${tag}🏁 SOXS 끝 손익 ${pl >= 0 ? '+' : ''}$${fmt(pl)} (${pct(pl / X.pos.cost)}) · 가상자산 $${fmt(S.paper.cash)}`);
-      } else say.push(`${tag}🏁 ${SX} 정리 끝`);
+        rec({ sym: SX, in: X.pos.date, out: et.date, qty: X.pos.qty, entry: X.pos.cost / (X.pos.qty || 1), pl, r: pl / X.pos.cost, eq: S.paper.cash });
+      } else { say.push(`${tag}🏁 ${SX} 정리 끝`); rec({ sym: SX, in: X.pos.date, out: et.date, qty: X.pos.qty }); }
       X.pos = null; X.want = null;
     }
   }
