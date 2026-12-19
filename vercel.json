@@ -122,6 +122,14 @@
     {
       "path": "/api/cron-night",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/antvt",
+      "schedule": "50 19 * * 1-5"
+    },
+    {
+      "path": "/api/antvt",
+      "schedule": "50 20 * * 1-5"
     }
   ],
   "functions": {
