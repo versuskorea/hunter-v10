@@ -84,19 +84,21 @@ export function signal(vars) {
 }
 
 // ── 바구니: 미래 성장 2배 여러 종목을 같은 비율로 나눠 종목마다 변동성 맞추기 ──
-// BASKET_LIST "ANT:ANTO,NVDA:NVDL,SPCX:SPCH,TSM:TSMX,TSLA:TSLL" (본주:2배 상품) · BASKET_SEED (기본 100000) · 분기 첫 판단일에 칸별 금액을 같게 다시 나눔
+// BASKET_LIST "ANT:ANTO,SPCX:SPCH,NVDA:NVDL,TSM:TSMX,PLTR:PTIR" (본주:2배 상품) · 적립식: 0원에서 시작, 입금을 칸마다 똑같이 나눔 · 분기 첫 판단일에 칸별 금액을 같게 다시 나눔
 export function basketList(vars) {
-  return String(vars.BASKET_LIST || 'ANT:ANTO,NVDA:NVDL,SPCX:SPCH,TSM:TSMX,TSLA:TSLL').split(',').map(x => x.trim().toUpperCase().split(':')).filter(x => x[0] && x[1]);
+  return String(vars.BASKET_LIST || 'ANT:ANTO,SPCX:SPCH,NVDA:NVDL,TSM:TSMX,PLTR:PTIR').split(',').map(x => x.trim().toUpperCase().split(':')).filter(x => x[0] && x[1]);
+}
+export function emptyBasket(list, today) {
+  const b = { slots: {}, deps: [], trades: [], hist: [], rebal: null, start: today };
+  for (const [u, l] of list) b.slots[u] = { sym: l, cash: 0, qty: 0, force: false };
+  return b;
 }
 export function loadBasket(vars, today) {
   let b = {};
   try { b = JSON.parse(vars.BASKET_STATE || '{}'); } catch { b = {}; }
   const list = basketList(vars);
-  if (!b.slots) {
-    const seed = num(vars.BASKET_SEED, 100000);
-    b = { slots: {}, deps: [{ d: today, amt: seed }], trades: [], hist: [], rebal: null };
-    for (const [u, l] of list) b.slots[u] = { sym: l, cash: seed / list.length, qty: 0, force: false };
-  }
+  if (!b.slots) b = emptyBasket(list, today);
+  for (const [u, s] of Object.entries(b.slots)) if (!list.some(x => x[0] === u) && !s.qty && Math.abs(s.cash) < 0.01) delete b.slots[u];   // 목록에서 빠진 빈 칸 정리
   for (const [u, l] of list) if (!b.slots[u]) b.slots[u] = { sym: l, cash: 0, qty: 0, force: false };
   b.trades ||= []; b.hist ||= []; b.deps ||= [];
   return b;
@@ -236,6 +238,9 @@ export default async function handler(req, res) {
           if (!dp || !bk.pending) return res.status(400).json({ ok: false, error: '취소할 입금이 없거나 이미 매매에 반영됐어요' });
           for (const s of Object.values(bk.slots)) s.cash -= dp.amt / n;
           bk.deps.pop(); bk.pending = false;
+        } else if (body.action === 'reset') {
+          await saveVar('BASKET_STATE', JSON.stringify(emptyBasket(basketList(vars), today)));
+          return res.status(200).json({ ok: true });
         } else return res.status(400).json({ ok: false, error: 'action?' });
         await saveVar('BASKET_STATE', JSON.stringify(bk));
         return res.status(200).json({ ok: true });
