@@ -51,6 +51,7 @@ function spark(h) {
 }
 
 const BN = { lump: '거치식', dca: '적립식', basket: '미래 성장 바구니' };
+const CO = { ANT: '앤트로픽', SPCX: '스페이스X', NVDA: '엔비디아', TSM: 'TSMC', PLTR: '팔란티어', TSLA: '테슬라', OPENAI: '오픈AI' };
 async function post(body) {
   const r = await fetch('/api/antvt', { method: 'POST', headers: { 'content-type': 'application/json', 'x-pin': PIN }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
@@ -67,25 +68,27 @@ function basketCard(B, mode) {
   const st = B.state, P = B.plan, S = B.sigs, inv = P.inv, eq = P.eq, pnl = eq - inv;
   const rows = Object.entries(st.slots).map(([u, s]) => {
     const g = S[u] || {}, pl = P.slots[u] || {};
-    if (g.err || pl.err) return `<tr><td>${u}<br><span class="sub">${s.sym}</span></td><td colspan="4" class="warn">${g.err || pl.err}</td></tr>`;
+    if (g.err || pl.err) return `<tr><td><b>${s.sym}</b><br><span class="sub">${CO[u] || u}</span></td><td colspan="4" class="warn">${g.err || pl.err}</td></tr>`;
     const ord = pl.dq ? `<b class="${pl.dq > 0 ? 'up' : 'dn'}">${pl.dq > 0 ? '+' : '−'}${Math.abs(pl.dq)}주</b>` : '<span class="sub">–</span>';
-    return `<tr><td>${u}<br><span class="sub">${s.sym} ${f2(g.levPx)}</span></td><td class="${g.up ? 'ok' : 'warn'}">${g.up ? '위' : '아래'}</td><td>${(g.vol * 100).toFixed(0)}%</td><td>${(pl.cur * 100).toFixed(0)}→${(g.w * 100).toFixed(0)}%</td><td>${usd(pl.eq)}<br>${ord}</td></tr>`;
+    return `<tr><td><b>${s.sym}</b> ${f2(g.levPx)}<br><span class="sub">${CO[u] || u}</span></td><td class="${g.up ? 'ok' : 'warn'}">${g.maN}일선<br>${g.up ? '위' : '아래'}</td><td>${(g.vol * 100).toFixed(0)}%</td><td>${(pl.cur * 100).toFixed(0)}→${(g.w * 100).toFixed(0)}%</td><td>${usd(pl.eq)}<br>${ord}</td></tr>`;
   }).join('');
   const tr = (st.trades || []).slice().reverse().slice(0, 40);
   const deps = (st.deps || []).slice().reverse();
   return `<div class="card"><h2>미래 성장 바구니 <span class="tag">${mode}</span></h2>
     <div class="big">${usd(eq)}</div>
-    <div class="sub">넣은 돈 ${usd(inv)} → <b class="${cls(pnl)}">${(pnl >= 0 ? '+' : '−') + usd(Math.abs(pnl))} (${inv > 0 ? pc(eq / inv - 1) : '–'})</b> · ${Object.keys(st.slots).length}종목 같은 비율 · 분기마다 다시 나눔</div>
-    <table style="margin-top:8px"><tr><th>종목</th><th>200일선</th><th>변동성</th><th>비중</th><th>칸 금액 · 오늘 주문</th></tr>${rows}</table>
+    <div class="sub">넣은 돈 ${usd(inv)} → <b class="${cls(pnl)}">${(pnl >= 0 ? '+' : '−') + usd(Math.abs(pnl))} (${inv > 0 ? pc(eq / inv - 1) : '–'})</b> · ${Object.keys(st.slots).length}종목 같은 비율 · 분기마다 다시 나눔${st.start ? ` · ${st.start} 시작` : ''}</div>
+    <table style="margin-top:8px"><tr><th>종목</th><th>추세</th><th>변동성</th><th>비중</th><th>칸 금액 · 오늘 주문</th></tr>${rows}</table>
     ${spark(st.hist)}
     <div style="margin-top:10px;display:flex;gap:8px;align-items:center"><input id="amt_basket" type="number" inputmode="decimal" placeholder="바구니 입금액 $" style="flex:1"><button onclick="deposit('basket')">입금</button></div>
-    <div class="note" style="margin-top:6px">입금하면 종목 수로 똑같이 나눠서 그날 15:50에 각 종목 목표 비중만큼 사요.</div>
+    <div class="note" style="margin-top:6px">입금하면 종목 수로 똑같이 나눠서 그날 15:50에 각 종목 목표 비중만큼 사요. 추세선 아래 종목 몫은 현금으로 기다려요. 상장 200일이 안 된 종목은 50일선(50일도 안 되면 20일선)으로 봐요.</div>
     ${deps.length ? `<details style="margin-top:8px"><summary class="sub">입금 기록 ${deps.length}건</summary><table><tr><th>날짜</th><th>금액</th></tr>${deps.map(x => `<tr><td>${x.d}</td><td>${usd(x.amt)}</td></tr>`).join('')}</table>${st.pending ? `<button style="margin-top:6px;background:#333" onclick="undo('basket')">마지막 입금 취소</button>` : ''}</details>` : ''}
     <details style="margin-top:8px"><summary class="sub">매매 기록 ${tr.length}건</summary>
     ${tr.length ? `<table><tr><th>날짜</th><th>종목</th><th>구분</th><th>수량</th><th>가격</th></tr>${tr.map(t => `<tr><td>${t.d}</td><td>${t.sym}</td><td class="${t.side === 'BUY' ? 'up' : 'dn'}">${t.side === 'BUY' ? '매수' : '매도'}</td><td>${t.q}</td><td>${f2(t.p)}</td></tr>`).join('')}</table>` : '<div class="note">아직 없음</div>'}</details>
+    <div style="margin-top:10px;text-align:right"><button style="background:#333;font-size:12px" onclick="resetBasket()">바구니 리셋 (0원부터)</button></div>
   </div>`;
 }
 function undo(book) { if (confirm('마지막 입금을 취소할까요?')) post({ action: 'undo', book }); }
+function resetBasket() { if (confirm('바구니를 0원으로 처음부터 다시 시작할까요? 입금·매매 기록이 모두 지워져요.') && confirm('정말 지울까요?')) post({ action: 'reset', book: 'basket' }); }
 
 function bookCard(k, b, pl, s, mode) {
   const eq = pl.eq, inv = pl.inv, pnl = eq - inv;
