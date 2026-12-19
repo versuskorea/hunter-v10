@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>앤트로픽 변동성 · HUNTER</title>
+<style>
+:root{--bg:#0b0d14;--card:#141826;--line:#232a3d;--tx:#e8ecf5;--dim:#8a93a8;--up:#ff5b6e;--dn:#4d8dff;--ok:#3ddc97;--warn:#ffb547;--acc:#9b7bff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;padding:14px 14px 60px;max-width:760px;margin:0 auto}
+h1{font-size:18px;margin:4px 0 2px}
+a{color:var(--dim)}
+.sub{color:var(--dim);font-size:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px}
+.card h2{font-size:15px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center}
+.tag{font-size:11px;padding:2px 8px;border-radius:99px;background:#1d2440;color:#8fb0ff}
+.big{font-size:26px;font-weight:700}
+.row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}
+.row:last-child{border:0}.row span:first-child{color:var(--dim)}
+.up{color:var(--up)}.dn{color:var(--dn)}.ok{color:var(--ok)}.warn{color:var(--warn)}
+.bar{height:10px;border-radius:99px;background:#232a3d;overflow:hidden;margin:8px 0 4px}
+.bar i{display:block;height:100%;background:var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 4px;border-bottom:1px solid var(--line);text-align:right}th{color:var(--dim);font-weight:500}td:first-child,th:first-child{text-align:left}
+.note{color:var(--dim);font-size:12px;line-height:1.6}
+#pin{display:none}
+input{background:#0f1320;border:1px solid var(--line);color:var(--tx);border-radius:10px;padding:8px 10px;font-size:15px}
+button{background:var(--acc);border:0;color:#fff;border-radius:10px;padding:8px 14px;font-size:14px}
+</style>
+</head>
+<body>
+<a href="/dash.html">← 대시보드</a>
+<h1>앤트로픽 2배 · 변동성 맞추기</h1>
+<div class="sub" id="sub">불러오는 중…</div>
+<div id="pin" class="card"><input id="pinIn" type="password" inputmode="numeric" placeholder="대시보드 PIN"> <button onclick="savePin()">확인</button></div>
+<div id="app"></div>
+<script>
+const $ = s => document.querySelector(s);
+const usd = x => x == null || isNaN(x) ? '–' : '$' + Number(x).toLocaleString('en-US', { maximumFractionDigits: 0 });
+const f2 = x => x == null || isNaN(x) ? '–' : Number(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pc = (x, d = 1) => x == null || isNaN(x) ? '–' : (x >= 0 ? '+' : '') + (x * 100).toFixed(d) + '%';
+const cls = x => x > 0 ? 'up' : x < 0 ? 'dn' : '';
+let PIN = ''; try { PIN = localStorage.getItem('dashPin') || ''; } catch (e) {}
+function savePin() { PIN = $('#pinIn').value.trim(); try { localStorage.setItem('dashPin', PIN); } catch (e) {} load(); }
+
+function spark(h) {
+  if (!h || h.length < 2) return '<div class="note">첫 기록 이후에 그래프가 보여요.</div>';
+  const W = 700, H = 160, ys = h.map(x => x.eq), mn = Math.min(...ys), mx = Math.max(...ys), r = mx - mn || 1;
+  const pts = h.map((x, i) => `${(i / (h.length - 1) * W).toFixed(1)},${(H - 8 - (x.eq - mn) / r * (H - 16)).toFixed(1)}`).join(' ');
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="160" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="#9b7bff" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>`
+    + `<div class="sub" style="display:flex;justify-content:space-between"><span>${h[0].d}</span><span>${h[h.length - 1].d}</span></div>`;
+}
+
+async function load() {
+  if (!PIN) { $('#pin').style.display = 'block'; $('#sub').textContent = 'PIN 을 넣어 주세요'; return; }
+  const r = await fetch('/api/antvt', { headers: { 'x-pin': PIN } });
+  if (r.status === 401) { try { localStorage.removeItem('dashPin'); } catch (e) {} PIN = ''; return load(); }
+  const j = await r.json();
+  if (!j.ok) { $('#sub').textContent = '오류: ' + (j.error || r.status); return; }
+  $('#pin').style.display = 'none';
+  const s = j.signal, st = j.state || {}, seed = st.seed || j.seed;
+  const px = s.levPx, eq = (st.cash ?? seed) + (st.qty || 0) * px, cur = eq > 0 ? (st.qty || 0) * px / eq : 0;
+  $('#sub').textContent = `${j.mode === 'PAPER' ? '가상 운용' : j.mode} · ${s.sym} · 시작 ${st.start || '아직 (첫 실행 전)'} · 시세 ${s.date}`;
+  const tr = (st.trades || []).slice().reverse();
+  $('#app').innerHTML = `
+  <div class="card"><h2>가상 자산 <span class="tag">${j.mode}</span></h2>
+    <div class="big">${usd(eq)}</div>
+    <div class="sub">시작 ${usd(seed)} → <b class="${cls(eq / seed - 1)}">${pc(eq / seed - 1)}</b> · 보유 ${st.qty || 0}주 · 현금 ${usd(st.cash ?? seed)}</div>
+    ${spark(st.hist)}
+  </div>
+  <div class="card"><h2>오늘 신호</h2>
+    <div class="row"><span>목표 비중</span><b>${(s.w * 100).toFixed(0)}%</b></div>
+    <div class="bar"><i style="width:${Math.round(s.w * 100)}%"></i></div>
+    <div class="row"><span>지금 비중</span><span>${(cur * 100).toFixed(0)}%</span></div>
+    <div class="row"><span>추세 (ANT ${f2(s.ant)} vs ${s.maN ? s.maN + '일선 ' + f2(s.ma) : '이동평균 없음'})</span><span class="${s.up ? 'ok' : 'warn'}">${s.up ? '위 → 보유' : '아래 → 정리'}</span></div>
+    <div class="row"><span>최근 20일 변동성 (${s.volSrc})</span><span>${(s.vol * 100).toFixed(0)}%</span></div>
+    <div class="row"><span>목표 변동성 · 맞추는 폭</span><span>${(s.target * 100).toFixed(0)}% · ±${(j.band * 100).toFixed(0)}%p</span></div>
+    <div class="row"><span>${s.sym} 가격</span><span>${f2(px)}</span></div>
+  </div>
+  <div class="card"><h2>매매 기록</h2>
+    ${tr.length ? `<table><tr><th>날짜</th><th>구분</th><th>수량</th><th>가격</th><th>비중</th></tr>${tr.map(t => `<tr><td>${t.d}</td><td class="${t.side === 'BUY' ? 'up' : 'dn'}">${t.side === 'BUY' ? '매수' : '매도'}</td><td>${t.q}</td><td>${f2(t.p)}</td><td>${(t.w * 100).toFixed(0)}%</td></tr>`).join('')}</table>` : '<div class="note">아직 없음</div>'}
+  </div>
+  <div class="card note">
+    <b>규칙</b><br>
+    · 매일 미국 장 마감 10분 전(15:50 ET)에 한 번 판단해요.<br>
+    · ANT 가 이동평균 아래면 전량 정리 (200일선, 데이터가 모자라면 50일 → 20일선).<br>
+    · 비중 = 목표 변동성 ÷ 최근 20일 변동성 (최대 100%). 지금 비중과 10%p 넘게 차이 날 때만 맞춰요.<br>
+    · 가상 운용이라 실제 주문은 나가지 않아요. 엔비디아 2배 백테스트(2016~ 연 103% / MDD −41%)에서 고른 규칙이에요.
+  </div>`;
+}
+load();
+</script>
+</body>
+</html>
