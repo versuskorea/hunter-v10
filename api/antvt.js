@@ -66,21 +66,56 @@ async function daily(sym) {
 
 function annVol(rets) { const n = rets.length; return n ? Math.sqrt(rets.reduce((a, r) => a + r * r, 0) / n) * Math.sqrt(252) : NaN; }
 
-export async function signal(vars) {
-  const sym = String(vars.ANTVT_SYM || 'ANTO').trim().toUpperCase();
-  const target = num(vars.ANTVT_TARGET, 0.6), maWant = num(vars.ANTVT_MA, 200);
-  const [ant, lev] = await Promise.all([daily('ANT'), daily(sym)]);
-  const C = ant.map(b => b.c), px = C[C.length - 1];
+export async function signalFor(und, sym, target, maWant) {
+  const [ub, lev] = await Promise.all([daily(und), daily(sym)]);
+  const C = ub.map(b => b.c), px = C[C.length - 1];
   const maN = [maWant, 50, 20].find(n => C.length >= n) || 0;
   const ma = maN ? C.slice(-maN).reduce((a, b) => a + b, 0) / maN : null;
   const L = lev.map(b => b.c);
   let rets, volSrc;
   if (L.length >= 21) { rets = L.slice(-21).map((c, i, a) => (i ? c / a[i - 1] - 1 : null)).slice(1); volSrc = sym; }
-  else { rets = C.slice(-21).map((c, i, a) => (i ? 2 * (c / a[i - 1] - 1) : null)).slice(1); volSrc = 'ANT×2'; }
+  else { rets = C.slice(-21).map((c, i, a) => (i ? 2 * (c / a[i - 1] - 1) : null)).slice(1); volSrc = und + '×2'; }
   const vol = annVol(rets);
   const up = ma == null ? true : px > ma;
   const w = up && vol > 0 ? Math.min(1, target / vol) : 0;
-  return { sym, date: ant[ant.length - 1].date, ant: px, ma, maN, up, vol, volSrc, target, w, levPx: L[L.length - 1], levDate: lev[lev.length - 1].date, nAnt: C.length };
+  return { und, sym, date: ub[ub.length - 1].date, ant: px, ma, maN, up, vol, volSrc, target, w, levPx: L[L.length - 1], levDate: lev[lev.length - 1].date, nAnt: C.length };
+}
+export function signal(vars) {
+  return signalFor('ANT', String(vars.ANTVT_SYM || 'ANTO').trim().toUpperCase(), num(vars.ANTVT_TARGET, 0.6), num(vars.ANTVT_MA, 200));
+}
+
+// ── 바구니: AI 인프라 2배 여러 종목을 같은 비율로 나눠 종목마다 변동성 맞추기 ──
+// BASKET_LIST "NVDA:NVDL,AMD:AMDL,TSM:TSMX,MU:MUU,AVGO:AVL" · BASKET_SEED (기본 100000) · 분기 첫 판단일에 칸별 금액을 같게 다시 나눔
+export function basketList(vars) {
+  return String(vars.BASKET_LIST || 'NVDA:NVDL,AMD:AMDL,TSM:TSMX,MU:MUU,AVGO:AVL').split(',').map(x => x.trim().toUpperCase().split(':')).filter(x => x[0] && x[1]);
+}
+export function loadBasket(vars, today) {
+  let b = {};
+  try { b = JSON.parse(vars.BASKET_STATE || '{}'); } catch { b = {}; }
+  const list = basketList(vars);
+  if (!b.slots) {
+    const seed = num(vars.BASKET_SEED, 100000);
+    b = { slots: {}, deps: [{ d: today, amt: seed }], trades: [], hist: [], rebal: null };
+    for (const [u, l] of list) b.slots[u] = { sym: l, cash: seed / list.length, qty: 0, force: false };
+  }
+  for (const [u, l] of list) if (!b.slots[u]) b.slots[u] = { sym: l, cash: 0, qty: 0, force: false };
+  b.trades ||= []; b.hist ||= []; b.deps ||= [];
+  return b;
+}
+export async function basketSignals(vars, b) {
+  const target = num(vars.ANTVT_TARGET, 0.6);
+  const ent = Object.entries(b.slots);
+  const sig = await Promise.all(ent.map(([u, s]) => signalFor(u, s.sym, target, 200).catch(e => ({ err: e.message }))));
+  return Object.fromEntries(ent.map(([u], i) => [u, sig[i]]));
+}
+export function planBasket(b, sigs, band) {
+  const out = {}; let tot = 0;
+  for (const [u, s] of Object.entries(b.slots)) {
+    const g = sigs[u];
+    if (!g || g.err) { out[u] = { err: g ? g.err : '신호 없음', eq: s.cash }; tot += s.cash; continue; }
+    out[u] = planBook({ ...s, deps: [] }, g, band); tot += out[u].eq;
+  }
+  return { slots: out, eq: tot, inv: b.deps.reduce((a, x) => a + x.amt, 0) };
 }
 
 const BOOKS = { lump: '거치식', dca: '적립식' };
@@ -139,6 +174,30 @@ export async function runOnce(vars, saveVar, now = new Date()) {
   }
   st.last = et.date;
   await saveVar('ANTVT_STATE', JSON.stringify(st));
+  // 바구니
+  try {
+    const bk = loadBasket(vars, et.date), sigs = await basketSignals(vars, bk), q = `${et.date.slice(0, 4)}Q${Math.floor((+et.date.slice(5, 7) - 1) / 3) + 1}`;
+    if (bk.rebal && bk.rebal !== q) {                 // 분기 첫 판단일: 칸별 금액을 같게
+      const pl0 = planBasket(bk, sigs, band), n = Object.keys(bk.slots).length;
+      for (const [u, s] of Object.entries(bk.slots)) { const g = sigs[u]; if (!g || g.err) continue; s.cash = pl0.eq / n - s.qty * g.levPx; s.force = true; }
+      msgs.push(`바구니 분기 리밸런싱 (${q})`);
+    }
+    bk.rebal = q;
+    for (const [u, s] of Object.entries(bk.slots)) {
+      const g = sigs[u]; if (!g || g.err || g.levDate !== et.date) continue;
+      const pl = planBook({ ...s, deps: [] }, g, band);
+      if (pl.dq !== 0) {
+        s.cash -= pl.dq * g.levPx; s.qty += pl.dq;
+        bk.trades.push({ d: et.date, u, sym: s.sym, side: pl.dq > 0 ? 'BUY' : 'SELL', q: Math.abs(pl.dq), p: g.levPx, w: +g.w.toFixed(3), why: pl.why });
+        msgs.push(`바구니 ${s.sym} ${pl.dq > 0 ? '매수' : '매도'} ${Math.abs(pl.dq)}주 @${f2(g.levPx)} (${pl.why})`);
+      }
+      s.force = false;
+    }
+    bk.trades = bk.trades.slice(-300); bk.pending = false;
+    const pb = planBasket(bk, sigs, band);
+    bk.hist.push({ d: et.date, eq: Math.round(pb.eq * 100) / 100, inv: pb.inv }); bk.hist = bk.hist.slice(-500);
+    await saveVar('BASKET_STATE', JSON.stringify(bk));
+  } catch (e) { msgs.push('바구니 오류: ' + e.message); }
   if (msgs.length) {
     const sum = Object.entries(st.books).map(([k, b]) => {
       const eq = b.cash + b.qty * s.levPx, inv = b.deps.reduce((a, x) => a + x.amt, 0);
@@ -166,6 +225,22 @@ export default async function handler(req, res) {
     const today = etNow().date;
     if (req.method === 'POST') {
       const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+      if (body.book === 'basket') {
+        const bk = loadBasket(vars, today), n = Object.keys(bk.slots).length;
+        if (body.action === 'deposit') {
+          const amt = Math.round(Number(body.amt) * 100) / 100;
+          if (!(amt > 0 && amt <= 10000000)) return res.status(400).json({ ok: false, error: '금액이 이상해요' });
+          for (const s of Object.values(bk.slots)) { s.cash += amt / n; s.force = true; }
+          bk.deps.push({ d: today, amt }); bk.pending = true;
+        } else if (body.action === 'undo') {
+          const dp = bk.deps[bk.deps.length - 1];
+          if (!dp || !bk.pending) return res.status(400).json({ ok: false, error: '취소할 입금이 없거나 이미 매매에 반영됐어요' });
+          for (const s of Object.values(bk.slots)) s.cash -= dp.amt / n;
+          bk.deps.pop(); bk.pending = false;
+        } else return res.status(400).json({ ok: false, error: 'action?' });
+        await saveVar('BASKET_STATE', JSON.stringify(bk));
+        return res.status(200).json({ ok: true });
+      }
       const st = loadState(vars, today), b = st.books[body.book];
       if (!b) return res.status(400).json({ ok: false, error: '장부 이름이 이상해요' });
       if (body.action === 'deposit') {
@@ -181,9 +256,11 @@ export default async function handler(req, res) {
       await saveVar('ANTVT_STATE', JSON.stringify(st));
       return res.status(200).json({ ok: true });
     }
-    const st = loadState(vars, today), s = await signal(vars), band = num(vars.ANTVT_BAND, 0.10);
+    const st = loadState(vars, today), band = num(vars.ANTVT_BAND, 0.10), bk = loadBasket(vars, today);
+    const [s, sigs] = await Promise.all([signal(vars), basketSignals(vars, bk)]);
     const plans = Object.fromEntries(Object.entries(st.books).map(([k, b]) => [k, planBook(b, s, band)]));
-    return res.status(200).json({ ok: true, mode: String(vars.ANTVT_MODE || 'PAPER').toUpperCase(), band, state: st, plans, signal: s });
+    return res.status(200).json({ ok: true, mode: String(vars.ANTVT_MODE || 'PAPER').toUpperCase(), band, state: st, plans, signal: s,
+      basket: { state: bk, sigs, plan: planBasket(bk, sigs, band) } });
   } catch (e) {
     return res.status(500).json({ ok: false, error: e.message });
   }
