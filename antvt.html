@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>앤트로픽 · AI 바구니 · HUNTER</title>
+<title>앤트로픽 · 성장 바구니 · HUNTER</title>
 <style>
 :root{--bg:#0b0d14;--card:#141826;--line:#232a3d;--tx:#e8ecf5;--dim:#8a93a8;--up:#ff5b6e;--dn:#4d8dff;--ok:#3ddc97;--warn:#ffb547;--acc:#9b7bff}
 *{box-sizing:border-box}
@@ -29,7 +29,7 @@ button{background:var(--acc);border:0;color:#fff;border-radius:10px;padding:8px 
 </head>
 <body>
 <a href="/dash.html">← 대시보드</a>
-<h1>2배 변동성 맞추기 · 앤트로픽 · AI 바구니</h1>
+<h1>2배 변동성 맞추기 · 앤트로픽 · 성장 바구니</h1>
 <div class="sub" id="sub">불러오는 중…</div>
 <div id="pin" class="card"><input id="pinIn" type="password" inputmode="numeric" placeholder="대시보드 PIN"> <button onclick="savePin()">확인</button></div>
 <div id="app"></div>
@@ -50,7 +50,7 @@ function spark(h) {
     + `<div class="sub" style="display:flex;justify-content:space-between"><span>${h[0].d}</span><span>${h[h.length - 1].d}</span></div>`;
 }
 
-const BN = { lump: '거치식', dca: '적립식', basket: 'AI 바구니' };
+const BN = { lump: '거치식', dca: '적립식', basket: '미래 성장 바구니' };
 async function post(body) {
   const r = await fetch('/api/antvt', { method: 'POST', headers: { 'content-type': 'application/json', 'x-pin': PIN }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
@@ -73,7 +73,7 @@ function basketCard(B, mode) {
   }).join('');
   const tr = (st.trades || []).slice().reverse().slice(0, 40);
   const deps = (st.deps || []).slice().reverse();
-  return `<div class="card"><h2>AI 인프라 바구니 <span class="tag">${mode}</span></h2>
+  return `<div class="card"><h2>미래 성장 바구니 <span class="tag">${mode}</span></h2>
     <div class="big">${usd(eq)}</div>
     <div class="sub">넣은 돈 ${usd(inv)} → <b class="${cls(pnl)}">${(pnl >= 0 ? '+' : '−') + usd(Math.abs(pnl))} (${inv > 0 ? pc(eq / inv - 1) : '–'})</b> · ${Object.keys(st.slots).length}종목 같은 비율 · 분기마다 다시 나눔</div>
     <table style="margin-top:8px"><tr><th>종목</th><th>200일선</th><th>변동성</th><th>비중</th><th>칸 금액 · 오늘 주문</th></tr>${rows}</table>
