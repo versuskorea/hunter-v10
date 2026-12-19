@@ -9,10 +9,12 @@
 //
 // 실행: Vercel Cron (19:50, 20:50 UTC 평일) → 미국 시간 15:40~17:00 사이 첫 실행만 매매.
 // 조회: GET + x-pin 헤더 → 상태와 오늘 신호 (매매 안 함).
-// GitHub Variables (sniper-bot 저장소)
+// GitHub Variables
 //   ANTVT_MODE   OFF | PAPER (기본 PAPER) — 실제 주문 기능은 없음
 //   ANTVT_SEED   가상 시작 금액 달러 (기본 100000)
-//   ANTVT_STATE  봇 상태 (건드리지 않기)
+//   ANTVT_STATE  봇 상태 (건드리지 않기) — 장부 두 개: lump(거치식), dca(적립식)
+// 입금: POST {action:'deposit', book:'dca', amt} + x-pin → 그날 15:50 판단 때 비중에 맞춰 바로 투입.
+//       POST {action:'undo', book} → 마지막 입금 취소 (그 뒤 매매가 없을 때만).
 import * as V from './_ghvars.js';
 import { pushAll } from './_push.js';
 
@@ -81,37 +83,70 @@ export async function signal(vars) {
   return { sym, date: ant[ant.length - 1].date, ant: px, ma, maN, up, vol, volSrc, target, w, levPx: L[L.length - 1], levDate: lev[lev.length - 1].date, nAnt: C.length };
 }
 
+const BOOKS = { lump: '거치식', dca: '적립식' };
+
+export function loadState(vars, today) {
+  let st = {};
+  try { st = JSON.parse(vars.ANTVT_STATE || '{}'); } catch { st = {}; }
+  if (!st.books) {                      // 예전 한 장부 형식 → 거치식으로 옮김
+    const old = st; st = { books: {}, last: old.last };
+    if (old.cash != null || old.qty != null) st.books.lump = { ...old, deps: [{ d: old.start || today, amt: old.seed || 0 }] };
+  }
+  const seed = num(vars.ANTVT_SEED, 100000);
+  if (!st.books.lump) st.books.lump = { seed, cash: seed, qty: 0, trades: [], hist: [], deps: [{ d: today, amt: seed }] };
+  if (!st.books.dca) st.books.dca = { seed: 0, cash: 0, qty: 0, trades: [], hist: [], deps: [] };
+  for (const b of Object.values(st.books)) { b.trades ||= []; b.hist ||= []; b.deps ||= []; }
+  return st;
+}
+
+export function planBook(b, s, band) {
+  const p = s.levPx, eq = b.cash + b.qty * p, cur = eq > 0 ? b.qty * p / eq : 0;
+  const inv = b.deps.reduce((a, x) => a + x.amt, 0);
+  let dq = 0, why = '';
+  if (eq <= 0) why = '돈 없음';
+  else if ((s.w === 0 && b.qty > 0) || Math.abs(s.w - cur) > band || b.force) {
+    dq = Math.floor(eq * s.w / p) - b.qty;
+    why = b.force ? '입금 반영' : s.w === 0 ? '추세 아래 → 전량 정리' : `비중 차이 ${((s.w - cur) * 100).toFixed(0)}%p`;
+  } else why = `차이 ${((s.w - cur) * 100).toFixed(0)}%p (±${(band * 100).toFixed(0)}%p 안) → 그대로`;
+  return { eq, cur, inv, dq, why, p };
+}
+
 export async function runOnce(vars, saveVar, now = new Date()) {
   const mode = String(vars.ANTVT_MODE || 'PAPER').trim().toUpperCase();
   if (mode === 'OFF') return { skip: 'OFF' };
   const et = etNow(now);
-  let st = {};
-  try { st = JSON.parse(vars.ANTVT_STATE || '{}'); } catch { st = {}; }
-  if (!st.cash && !st.qty) { st = { seed: num(vars.ANTVT_SEED, 100000), cash: num(vars.ANTVT_SEED, 100000), qty: 0, start: et.date, trades: [], hist: [] }; }
   if (!(et.min >= 15 * 60 + 40 && et.min <= 17 * 60)) return { skip: `시간 아님 (${et.date} ${Math.floor(et.min / 60)}:${String(et.min % 60).padStart(2, '0')} ET)` };
+  const st = loadState(vars, et.date);
   if (st.last === et.date) return { skip: '오늘 이미 함' };
   const s = await signal(vars);
   if (s.date !== et.date || s.levDate !== et.date) return { skip: `오늘 시세 없음 (휴장?) ANT ${s.date} / ${s.sym} ${s.levDate}` };
-  const p = s.levPx, eq = st.cash + st.qty * p, cur = eq > 0 ? st.qty * p / eq : 0;
-  const band = num(vars.ANTVT_BAND, 0.10);
-  let msg = null;
-  if ((s.w === 0 && st.qty > 0) || Math.abs(s.w - cur) > band) {
-    const want = Math.floor(eq * s.w / p), dq = want - st.qty;
-    if (dq !== 0) {
-      st.cash -= dq * p; st.qty = want;
-      st.trades.push({ d: et.date, side: dq > 0 ? 'BUY' : 'SELL', q: Math.abs(dq), p, w: +s.w.toFixed(3) });
-      st.trades = st.trades.slice(-100);
-      msg = `🧪 앤트로픽 변동성 [${mode}] ${dq > 0 ? '매수' : '매도'} ${s.sym} ${Math.abs(dq)}주 @${f2(p)}\n`
-        + `비중 ${(cur * 100).toFixed(0)}% → ${(s.w * 100).toFixed(0)}% · 변동성 ${(s.vol * 100).toFixed(0)}% · ANT ${f2(s.ant)} ${s.up ? '>' : '<'} ${s.maN}일선 ${s.ma ? f2(s.ma) : '-'}`;
+  const band = num(vars.ANTVT_BAND, 0.10), msgs = [];
+  for (const [k, b] of Object.entries(st.books)) {
+    const pl = planBook(b, s, band), p = pl.p;
+    if (pl.dq !== 0) {
+      b.cash -= pl.dq * p; b.qty += pl.dq;
+      b.trades.push({ d: et.date, side: pl.dq > 0 ? 'BUY' : 'SELL', q: Math.abs(pl.dq), p, w: +s.w.toFixed(3), why: pl.why });
+      b.trades = b.trades.slice(-200);
+      msgs.push(`${BOOKS[k] || k} ${pl.dq > 0 ? '매수' : '매도'} ${Math.abs(pl.dq)}주 @${f2(p)} (${pl.why})`);
+    }
+    b.force = false;
+    const eq = b.cash + b.qty * p;
+    if (eq > 0 || b.qty) {
+      b.start ||= et.date;
+      b.hist.push({ d: et.date, eq: Math.round(eq * 100) / 100, inv: pl.inv, w: +(eq > 0 ? b.qty * p / eq : 0).toFixed(3) });
+      b.hist = b.hist.slice(-500);
     }
   }
-  const eq2 = st.cash + st.qty * p;
-  st.hist.push({ d: et.date, eq: Math.round(eq2 * 100) / 100, w: +(st.qty * p / eq2).toFixed(3), p });
-  st.hist = st.hist.slice(-400);
   st.last = et.date;
   await saveVar('ANTVT_STATE', JSON.stringify(st));
-  if (msg) await tg(msg + `\n가상 자산 $${f2(eq2)} (${((eq2 / st.seed - 1) * 100).toFixed(1)}%)`);
-  return { ok: true, traded: !!msg, eq: eq2, s };
+  if (msgs.length) {
+    const sum = Object.entries(st.books).map(([k, b]) => {
+      const eq = b.cash + b.qty * s.levPx, inv = b.deps.reduce((a, x) => a + x.amt, 0);
+      return `${BOOKS[k] || k} $${f2(eq)}${inv > 0 ? ` (${((eq / inv - 1) * 100).toFixed(1)}%)` : ''}`;
+    }).join(' · ');
+    await tg(`🧪 앤트로픽 변동성 [${mode}] ${s.sym}\n${msgs.join('\n')}\n목표 비중 ${(s.w * 100).toFixed(0)}% · 변동성 ${(s.vol * 100).toFixed(0)}% · ANT ${s.up ? '>' : '<'} ${s.maN}일선\n${sum}`);
+  }
+  return { ok: true, msgs };
 }
 
 export const config = { maxDuration: 30 };
@@ -125,14 +160,30 @@ export default async function handler(req, res) {
   if (!isCron && !isUser) return res.status(401).json({ ok: false, error: 'unauthorized' });
   let vars;
   try { vars = await V.readAll(); } catch (e) { return res.status(500).json({ ok: false, error: e.message }); }
+  const saveVar = (n, v) => V.write(n, v, n in vars).then(() => { vars[n] = String(v); });
   try {
-    if (isCron) {
-      const saveVar = (n, v) => V.write(n, v, n in vars).then(() => { vars[n] = String(v); });
-      return res.status(200).json(await runOnce(vars, saveVar));
+    if (isCron) return res.status(200).json(await runOnce(vars, saveVar));
+    const today = etNow().date;
+    if (req.method === 'POST') {
+      const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+      const st = loadState(vars, today), b = st.books[body.book];
+      if (!b) return res.status(400).json({ ok: false, error: '장부 이름이 이상해요' });
+      if (body.action === 'deposit') {
+        const amt = Math.round(Number(body.amt) * 100) / 100;
+        if (!(amt > 0 && amt <= 10000000)) return res.status(400).json({ ok: false, error: '금액이 이상해요' });
+        b.cash += amt; b.deps.push({ d: today, amt }); b.force = true;
+      } else if (body.action === 'undo') {
+        const dp = b.deps[b.deps.length - 1];
+        if (!dp || !b.force) return res.status(400).json({ ok: false, error: '취소할 입금이 없거나 이미 매매에 반영됐어요' });
+        if (b.cash < dp.amt) return res.status(400).json({ ok: false, error: '현금이 모자라요' });
+        b.cash -= dp.amt; b.deps.pop();
+      } else return res.status(400).json({ ok: false, error: 'action?' });
+      await saveVar('ANTVT_STATE', JSON.stringify(st));
+      return res.status(200).json({ ok: true });
     }
-    let st = {}; try { st = JSON.parse(vars.ANTVT_STATE || '{}'); } catch { st = {}; }
-    const s = await signal(vars);
-    return res.status(200).json({ ok: true, mode: String(vars.ANTVT_MODE || 'PAPER').toUpperCase(), seed: num(vars.ANTVT_SEED, 100000), band: num(vars.ANTVT_BAND, 0.10), state: st, signal: s });
+    const st = loadState(vars, today), s = await signal(vars), band = num(vars.ANTVT_BAND, 0.10);
+    const plans = Object.fromEntries(Object.entries(st.books).map(([k, b]) => [k, planBook(b, s, band)]));
+    return res.status(200).json({ ok: true, mode: String(vars.ANTVT_MODE || 'PAPER').toUpperCase(), band, state: st, plans, signal: s });
   } catch (e) {
     return res.status(500).json({ ok: false, error: e.message });
   }
