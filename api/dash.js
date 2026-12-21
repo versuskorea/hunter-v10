@@ -81,8 +81,8 @@ async function account(vars, { keyEnv, secEnv, varName, salt, px }) {
     };
     if (!tok || !(tok.exp > Date.now())) await fresh();
     const run = async () => {
-      const [hold, cash] = await Promise.all([M.holdings(tok), M.cashUSD(tok)]);   // 동시에 받기
-      const r = { hold, cash };
+      const [hold, cf] = await Promise.all([M.holdings(tok), M.cashAndFx(tok)]);   // 동시에 받기
+      const r = { hold, cash: cf.cash, fx: cf.fx, fxKey: cf.fxKey, fxKeys: cf.fxKeys, keys: cf.keys };
       if (px) {   // 메리츠 실시간 시세 (주간거래·프리·애프터 포함) — 대시보드 위 시세용
         const ses = clock(new Date()).session; r.px = {};
         if (ses !== 'closed') await Promise.all(px.map(async s => { try { r.px[s] = await M.price(tok, s, ses); } catch (e) { if (e.code === 'TOKEN_DEAD') throw e; } }));
@@ -161,6 +161,9 @@ export default async function handler(req, res) {
   if (!lite && mnq && mnq.contract) { const y = await yq(`${mnq.contract}.CME`); if (y && y.last > 0) q[4] = y; }
   // 한투 실시간이 되면 그것으로 덮는다 (전일 종가는 야후 값 유지)
   if (!lite) { try { const k = await kisPrice(vars, (mnq && mnq.contract) || mnqContract()); if (k) q[4] = { ...(q[4] || {}), last: k.last, reg: k.last, prev: (q[4] && q[4].prev) || k.prev, src: 'kis', sym: k.sym }; } catch { /* 야후 그대로 */ } }
+
+  // 환율: 메리츠 계좌가 주는 환율이 있으면 그것으로 (야후 KRW=X 는 국내 장 기준과 어긋남)
+  if (!lite) { const mf = (acct1 && acct1.fx) || (acct2 && acct2.fx); if (mf > 0) q[3] = { ...(q[3] || {}), last: mf, reg: mf, src: 'mz' }; }
 
   // 위 시세: 메리츠 실시간으로 덮고, 등락률 기준 = 정규장 중엔 전일 종가 · 그 밖(프리·애프터·주간거래)엔 최근 정규장 종가
   if (!lite) {
