@@ -115,6 +115,15 @@ export async function cashUSD(tok) {
   return row ? Number(row.estm_frcr_amt) : 0;
 }
 
+// 달러 예수금 + 메리츠가 주는 환율 (USD 줄에서 이름에 exrt/rate 가 들어가고 500~3000 사이인 값). 환율 칸이 없으면 fx=null
+export async function cashAndFx(tok) {
+  const d = await call(tok, 'GET', '/accounts/v1/me/overseas/currencies');
+  const row = (Array.isArray(d) ? d : []).find(x => x.crcd === 'USD') || {};
+  const fxKeys = Object.keys(row).filter(k => /exrt|exch|rate|xchg/i.test(k));
+  const fxk = fxKeys.find(k => { const v = Number(row[k]); return v > 500 && v < 3000; });
+  return { cash: Number(row.estm_frcr_amt) || 0, fx: fxk ? Number(row[fxk]) : null, fxKey: fxk || null, fxKeys, keys: Object.keys(row) };
+}
+
 export async function holdings(tok) {
   const d = await call(tok, 'GET', '/accounts/v1/me/overseas/holdings');
   const out = {};
