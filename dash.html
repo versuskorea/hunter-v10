@@ -175,7 +175,7 @@ function render(j) {
     const c = pct(q.last, q.prev);
     return `<div class="chip"><span class="k">${nm}</span><b>${fm(q.last)}</b><span class="${cls(c)}">${sg(c)}</span></div>`;
   }).join('');
-  $('#fxTag').textContent = '환율 ' + f0(fx) + ' (실시간)';
+  $('#fxTag').textContent = '환율 ' + f0(fx) + ((px.FX || {}).src === 'mz' ? ' (메리츠)' : ' (야후)');
 
   const cards = [];
   // 계좌1 · 계좌2
