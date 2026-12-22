@@ -178,6 +178,7 @@ export default async function handler(req, res) {
       const y = q[i]; if (!y) return;
       const mp = acct1 && acct1.px && acct1.px[s];
       if (mp > 0) { y.last = mp; y.src = 'mz'; }
+      else if (ses !== 'regular' && ses !== 'closed') y.stale = true;   // 주간·프리·애프터에 메리츠 시세를 못 받으면 야후 값은 낡은 값
       if (ses !== 'regular' && y.reg > 0) y.prev = y.reg;
     });
   }
