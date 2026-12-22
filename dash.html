@@ -379,7 +379,7 @@ function pitHist(mn, j) {
 }
 // ── 웅덩이 조작 ──
 let LINES = [], PIT_R = {}, PIT_BUSY = false;
-const OPT = { RTH: false, EOD: true, REPEAT: false, SKIP: true, BE: true, PK: true, HS: true };   // 장 마감 정리 기본 켬 (12/14: 하루 지나면 리셋)
+const OPT = { RTH: false, EOD: true, REPEAT: false, SKIP: true, BE: true, PK: false, HS: true };   // 12/22 PK 끔: 웅덩이(PEAK) 빼서 PEAK 붙으면 줄이 거부됨   // 장 마감 정리 기본 켬 (12/14: 하루 지나면 리셋)
 function pitLines() {
   const el = $('#pitLines'); if (!el) return;
   el.innerHTML = LINES.length ? LINES.map((l, i) => {
