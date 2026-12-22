@@ -21,8 +21,14 @@ const ALLOW = {
   BO_VOLT: v => { const x = Number(v); if (!(x >= 0 && x <= 0.3)) throw new Error('BO_VOLT 는 0~0.3'); return String(x); },
   BO_SOXS_W: v => { const x = Number(v); if (!(x >= 0 && x <= 1)) throw new Error('0~1'); return String(x); },
   WAVE_KEEP: v => (String(v) === '0' ? '0' : '1'),
+  // 웅덩이 하루 손실 한도 (손실로 끝난 매매 횟수, 0 = 한도 없음)
+  MANUAL_MAX_LOSS: v => { const x = Math.trunc(Number(v)); if (!(x >= 0 && x <= 20)) throw new Error('MANUAL_MAX_LOSS 는 0~20'); return String(x); },
+  // 웅덩이 손절폭 최소 (0 = 규칙 끔). 변수를 지우면 기본 1% 로 돌아가므로 끌 때는 0 으로 저장
+  MANUAL_MIN_STOPW: v => { const x = Number(v); if (!(x >= 0 && x <= 0.05)) throw new Error('MANUAL_MIN_STOPW 는 0~0.05'); return String(x); },
+  // GitHub 변수는 빈 값을 못 받는다 → 줄이 하나도 없으면 '#'(주석, 봇은 무시)로 저장
+  MANUAL: v => String(v).replace(/\r/g, '').split('\n').map(s => s.trim()).filter(s => s && s !== '#').join('\n') || '#',
 };
-const SHOW = [...Object.keys(ALLOW)];
+const SHOW = [...Object.keys(ALLOW), 'MANUAL_RSI', 'MANUAL_STOP_TIGHT', 'MANUAL_MIN_STOPW'];
 
 function safeEq(a, b) {
   a = String(a || ''); b = String(b || '');
@@ -66,6 +72,12 @@ export default async function handler(req, res) {
           if (!ALLOW[k]) throw new Error(`${k} 는 여기서 못 바꿔요`);
           const val = ALLOW[k](v);
           await V.write(k, val, k in vars); vars[k] = val; done.push(k);
+        }
+        // 웅덩이 줄을 저장하면 봇을 바로 한 번 깨운다 (바로 매수가 1분을 안 기다리게). 3초 뒤 연결만 끊고 봇은 계속 돈다
+        if ('MANUAL' in b.set && (process.env.CRON_SECRET || '').trim().length >= 16) {
+          const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 3000);
+          try { await fetch(`https://${req.headers.host}/api/cron-manual?now=1`, { headers: { authorization: `Bearer ${(process.env.CRON_SECRET || '').trim()}` }, signal: ac.signal }); } catch { /* 끊은 것 */ }
+          clearTimeout(t); done.push('봇 깨움');
         }
       }
       if (b.seed != null) {
