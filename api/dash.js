@@ -90,9 +90,15 @@ async function account(vars, { keyEnv, secEnv, varName, salt, px }) {
       return r;
     };
     let r;
-    try { r = await run(); } catch (e) { if (e.code !== 'TOKEN_DEAD') throw e; await fresh(); r = await run(); }
+    const slow = e => e && (e.name === 'AbortError' || /aborted/i.test(String(e.message)));
+    try { r = await run(); } catch (e) {
+      if (e.code === 'TOKEN_DEAD') { await fresh(); r = await run(); }
+      else if (slow(e)) r = await run();   // 메리츠가 9초 안에 답을 안 주면 한 번 더
+      else throw e;
+    }
     return r;
   } catch (e) {
+    if (e && (e.name === 'AbortError' || /aborted/i.test(String(e.message)))) return { err: '메리츠 응답이 늦어요 (잠시 뒤 새로고침)' };
     return { err: String(e.message || e).slice(0, 160) };
   } finally {
     process.env.MERITZ_APP_KEY = k0; process.env.MERITZ_APP_SECRET = s0;
