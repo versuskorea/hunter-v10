@@ -59,9 +59,9 @@ pre{white-space:pre-wrap;font-size:10px;color:var(--dim);padding:6px 0 0}
 <script>
 const $ = s => document.querySelector(s);
 const Q = new URLSearchParams(location.search);
-const K = (Q.get('k') === 'pit' ? '' : Q.get('k')) || 'wave';
+const K = (Q.get('k') === 'pit' ? 'hand' : Q.get('k')) || 'wave';
 const pin = (() => { try { return localStorage.getItem('dashPin') || sessionStorage.getItem('dashPin') || ''; } catch { return ''; } })();
-const TABS = [['wave', '🌊 웨이브'], ['bo', '🚀 계좌2 돌파'], ['night', '🌙 밤 돌파'], ['sniper', '🎯 스나이퍼'], ['race', '🏁 레이스'], ['feed', '📜 활동']];
+const TABS = [['wave', '🌊 웨이브'], ['bo', '🚀 계좌2 돌파'], ['night', '🌙 밤 돌파'], ['sniper', '🎯 스나이퍼'], ['hand', '✋ 손 주문'], ['race', '🏁 레이스'], ['feed', '📜 활동']];
 $('#tabs').innerHTML = TABS.map(([k, t]) => `<a href="?k=${k}" class="${k === K ? 'on' : ''}">${t}</a>`).join('') + '<a href="mnq.html">📈 MNQ</a>';
 
 const fmt = x => x == null || !isFinite(x) ? '–' : Number(x).toFixed(2);
@@ -190,7 +190,7 @@ const pxAt = (b1, m) => { if (m == null) return null; const b = b1.find(x => toM
 
 async function main() {
   if (!pin) { location.href = 'dash.html'; return; }
-  const sym = K === 'bo' && (Q.get('s') || '').toUpperCase() === 'SOXS' ? 'SOXS' : 'SOXL';
+  const sym = (K === 'bo' || K === 'hand') && (Q.get('s') || '').toUpperCase() === 'SOXS' ? 'SOXS' : 'SOXL';
   const [D, H] = await Promise.all([getJ('/api/dash?full=1&chart=1', { 'x-pin': pin }), getJ(`/api/history?symbol=${sym}&interval=1m`)]);
   if (K === 'race' || K === 'feed') { $('#day').style.display = 'none'; extra(D); return; }
   const days = [...new Set(H.bars.map(b => b.date))];
@@ -329,6 +329,60 @@ async function main() {
           return `<details style="margin-top:6px" open><summary class="sub">매매 기록 ${T.length}건${n ? ` · 승 ${w}/${n} · 합계 ${sum >= 0 ? '+' : '−'}$${Math.abs(Math.round(sum)).toLocaleString('en-US')}` : ''}</summary><table style="width:100%;font-size:12px;margin-top:4px"><tr><th style="text-align:left">매수일</th><th style="text-align:left">매도일</th><th>수량</th><th>진입</th><th>손익</th></tr>${T.slice(0, 50).map(t => `<tr><td>${esc(t.in || '–')}</td><td>${esc(t.out || '–')}</td><td style="text-align:right">${t.qty || '–'}</td><td style="text-align:right">${t.entry ? fmt(t.entry) : '–'}</td><td style="text-align:right" class="${t.pl > 0 ? 'up' : t.pl < 0 ? 'dn' : ''}">${t.pl != null ? `${t.pl >= 0 ? '+' : '−'}$${Math.abs(Math.round(t.pl)).toLocaleString('en-US')} (${(t.r * 100).toFixed(1)}%)` : '–'}</td></tr>`).join('')}</table></details>`;
         })() : '')
       + `<div class="note">가격선 (전일보다 위 초록 · 아래 빨강) · 초록 돌파가 · 노랑 진입 · 회색 전일 종가 · 하늘 시가 · 시각은 한국 시각<details><summary>상태 원본</summary><pre>${esc(JSON.stringify(S, null, 1))}</pre></details></div></div>`;
+  }
+
+  // ── ✋ 손 주문 (24시간: 한국 18:00 → 다음 날 18:00, 주간거래 포함) ──
+  if (K === 'hand') {
+    const [HX, MZ] = await Promise.all([getJ(`/api/history?symbol=${sym}&interval=1m&ext=1`).catch(() => ({ bars: [] })), getJ(`/api/mzbars?s=${sym}`, { 'x-pin': pin }).catch(() => ({ bars: [] }))]);
+    const nextCal = new Date(Date.parse(day + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
+    const pos24 = (d, m) => d === day && m >= 240 ? m - 240 : d === nextCal && m < 240 ? m + 1200 : null;
+    const fET = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+    const posTs = ms => { const q = Object.fromEntries(fET.formatToParts(new Date(ms)).map(o => [o.type, o.value])); return pos24(`${q.year}-${q.month}-${q.day}`, (+q.hour % 24) * 60 + +q.minute); };
+    const mp = new Map();
+    for (const b of HX.bars || []) { const x = pos24(b.date, toMin(b.etTime)); if (x != null && b.close > 0) mp.set(x, b.close); }
+    for (const b of MZ.bars || []) { const x = posTs(b.ts * 1000); if (x != null && b.close > 0 && !mp.has(x)) mp.set(x, b.close); }
+    const P24 = [...mp.entries()].sort((p, q) => p[0] - q[0]);
+    const lastP = P24.length ? P24[P24.length - 1] : null;
+    const cur24 = lastP ? { x: lastP[0], y: lastP[1], live: isToday } : null;
+    const mn = D.manual || {}, raw = mn.raw || {}, RS = mn.rules || raw.rules || {};
+    const lines = [...base], marks = [], act = [];
+    const near = y => y > 0 && (!lastP || Math.abs(y / lastP[1] - 1) < 0.25);
+    for (const l of mn.lines || []) {
+      const key = l.replace(/^#\s*/, '').replace(/#.*/, '').trim().replace(/\s+/g, ' ');
+      if (!key.toUpperCase().startsWith(sym + ' ')) continue;
+      const st = RS[key] || {}, off = l.startsWith('#');
+      const ifp = (key.match(/\bIF<=\s*([\d.]+)/i) || [])[1];
+      act.push({ key, st, off });
+      if (off) continue;
+      if (st.st === 'hold') {
+        if (near(st.avg)) lines.push({ y: st.avg, c: '#facc15', lab: '진입 ' + fmt(st.avg), w: 1.6 });
+        if (near(st.tpPx)) lines.push({ y: st.tpPx, c: '#22c55e', lab: '익절 ' + fmt(st.tpPx), dash: '5 3', w: 1.5 });
+        if (!st.halfDone && near(st.halfPx)) lines.push({ y: st.halfPx, c: '#2dd4bf', lab: '절반익절 ' + fmt(st.halfPx), dash: '3 3' });
+        if (!st.halfDone && near(st.hslPx)) lines.push({ y: st.hslPx, c: '#fb923c', lab: '절반손절 ' + fmt(st.hslPx), dash: '3 3' });
+        if (near(st.slPx)) lines.push({ y: st.slPx, c: '#ef4444', lab: '손절 ' + fmt(st.slPx), dash: '5 3', w: 1.5 });
+      } else if (ifp && st.st !== 'done' && near(+ifp)) lines.push({ y: +ifp, c: '#38bdf8', lab: '매수 대기 ' + fmt(+ifp), dash: '5 3', w: 1.5 });
+    }
+    const TR = (raw.trades || []).filter(t => t.sym === sym && t.t).map(t => ({ ...t, x: posTs(t.t) })).filter(t => t.x != null);
+    const ins = new Map();
+    for (const t of TR) {
+      marks.push({ kind: 'out', x: t.x, y: +t.px, lab: usd(t.pnl) });
+      if (t.ref > 0 && !ins.has(t.ref)) ins.set(t.ref, t.x);
+    }
+    // 매수 시각은 기록이 없어 첫 매도 직전 봉 중 진입가에 가장 가까운 곳에 ▲
+    for (const [ref, x1] of ins) {
+      let bx = null, bd = Infinity;
+      for (const [x, y] of P24) { if (x > x1) break; if (x >= x1 - 240) { const d = Math.abs(y - ref); if (d < bd) { bd = d; bx = x; } } }
+      if (bx != null) marks.push({ kind: 'in', side: 1, x: bx, y: ref });
+    }
+    const sum = TR.reduce((a, t) => a + (t.pnl || 0), 0);
+    const seg = `<div class="seg" style="margin:0 0 8px">${['SOXL', 'SOXS'].map(s => `<a href="?k=hand&s=${s}" class="${s === sym ? 'on' : ''}">${s}</a>`).join('')}</div>`;
+    const stTxt = s => ({ wait: '매수 대기', hold: '보유 중', done: '끝', expired: '만료', error: '오류' }[s] || s || '대기');
+    html += `<div class="chartbox">${head('✋', '손 주문 · 스탑·게인', esc(String(raw.mode || '').toUpperCase()))}${seg}${lastP ? `<div class="sub2">${day.slice(5)} 한국 18시~다음 날 18시 · ${sym} <b style="color:var(--text);font-family:'JetBrains Mono',monospace;font-size:15px">${fmt(lastP[1])}</b></div>` : pxHead}`
+      + (P24.length ? chart({ path: P24, x0: 0, x1: 1440, xt: [[0, 240], [330, 570], [720, 960], [960, 1200], [1440, 240]].map(([x, m]) => [x, kst(m)]), lines, marks, cur: cur24, area: true, col: tone }) : '<div class="empty">이날 봉이 없어요</div>')
+      + (act.length ? act.map(a => row(`${a.off ? '⏸ ' : ''}${stTxt(a.st.st)}${a.st.st === 'hold' && a.st.bought ? ' ' + ((a.st.bought || 0) - (a.st.sold || 0)).toLocaleString() + '주' : ''}`, `<span style="font-size:11px">${esc(a.key)}</span>`)).join('') : row('등록된 줄', '없음'))
+      + (TR.length ? `<details style="margin-top:6px" open><summary class="sub">이날 체결 ${TR.length}건 · 합계 ${usd(sum)}</summary><table style="width:100%;font-size:12px;margin-top:4px"><tr><th style="text-align:left">시각</th><th style="text-align:left">내용</th><th>수량</th><th>가격</th><th>손익</th></tr>${TR.slice().reverse().map(t => `<tr><td>${new Date(t.t).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false })}</td><td style="font-size:11px">${esc(String(t.why || '').split(' ')[0])}</td><td style="text-align:right">${(t.qty || 0).toLocaleString()}</td><td style="text-align:right">${fmt(t.px)}</td><td style="text-align:right" class="${t.pnl >= 0 ? 'up' : 'dn'}">${usd(t.pnl)}</td></tr>`).join('')}</table></details>` : row('이날 체결', '없음'))
+      + `<div class="note">노랑 진입 · 초록 익절 · 청록 절반 익절 · 주황 절반 손절 · 빨강 손절 · 하늘 매수 대기 · ▲ 매수(시각 추정) ✕ 매도 · 회색 전일 종가 · 시각은 한국 시각 · 주간거래 봉은 줄이 있을 때만 쌓여요</div></div>`;
+    if (isToday) { clearTimeout(window.__rt); window.__rt = setTimeout(() => main().catch(() => {}), 60000); }
   }
 
   // ── 🎯 스나이퍼 ──
