@@ -371,7 +371,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
   if (sessionOn) {
     // 3-0) RSI 웅덩이 규칙 종목의 현재가를 1분마다 기록 (주간거래 포함, 끊김 없는 분봉용)
     const nowMin = Math.floor(now.getTime() / 60000);
-    for (const sym of new Set(rules.filter(r => (r.pit || r.peak) && !r.rth).map(r => r.sym))) {   // 12/22 웅덩이를 껐으니 RSI 줄이 있을 때만 기록 (메리츠·GitHub 호출 줄이기)
+    for (const sym of new Set(rules.filter(r => !r.rth).map(r => r.sym))) {   // 12/23 손 주문 차트용: 줄이 있는 종목만 기록 (줄 없으면 호출 없음)
       if (quick) break;   // 줄 저장으로 깨운 실행은 시세 기록을 건너뛰고 바로 판단 (12/12, 바로 매수 지연 줄이기)
       try {
         const arr = (T[sym] ||= []);
@@ -564,7 +564,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
   }
 
   if (ticksDirty) { try { await saveVar('MANUAL_TICKS', JSON.stringify(packTicks(T))); } catch (e) { log.push(`시세 기록 저장 실패 ${e.message}`); } }
-  if (rules.some(r => r.pit || r.peak) && Math.floor(now.getTime() / 60000) % 5 === 0) { try { await archiveDay(T, vars, saveVar); } catch (e) { log.push(`주간거래 봉 보관 실패 ${e.message}`); } }
+  if (rules.some(r => !r.rth) && Math.floor(now.getTime() / 60000) % 5 === 0) { try { await archiveDay(T, vars, saveVar); } catch (e) { log.push(`주간거래 봉 보관 실패 ${e.message}`); } }
   S.lock = 0;
   S.last = `${clk.kst.date} ${clk.kst.hhmm} KST ${clk.session}`;
   const rerun = S.rerun; delete S.rerun;
