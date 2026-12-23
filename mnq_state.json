@@ -1,12 +1,6 @@
 {
   "positions": [
     {
-      "entry": 28123.75,
-      "date": "2026-12-18",
-      "qty": 2,
-      "m": "def"
-    },
-    {
       "entry": 27821.25,
       "date": "2026-12-22",
       "qty": 2,
@@ -213,12 +207,22 @@
       "exit_date": "2026-12-16",
       "pnl_krw": 2773040.0,
       "reason": "SELL"
+    },
+    {
+      "entry": 28123.75,
+      "date": "2026-12-18",
+      "qty": 2,
+      "m": "def",
+      "exit": 28143.75,
+      "exit_date": "2026-12-23",
+      "pnl_krw": 108800.0,
+      "reason": "MOC"
     }
   ],
-  "realized": 275400.0,
+  "realized": 384200.0,
   "step": 2,
-  "equity": 54757360.0,
-  "last_date": "2026-12-22",
+  "equity": 54866160.0,
+  "last_date": "2026-12-23",
   "contract": "MNQH27",
   "cfg": {
     "buy_pct": 0.5,
@@ -244,18 +248,18 @@
     "dd_mult": 0.5,
     "dd_lb": 126,
     "dd_on": false,
-    "dd_pct": -11.5
+    "dd_pct": -12.64
   },
   "quote": {
-    "px": 27821.25,
-    "p1": 28184.25,
-    "p2": 28129.25,
-    "date": "2026-12-22",
+    "px": 28143.75,
+    "p1": 27821.25,
+    "p2": 28184.25,
+    "date": "2026-12-23",
     "src": "MNQH27/한투 16:00ET",
-    "buy_thr": 27988.5,
+    "buy_thr": 27682.0,
     "contract": "MNQH27",
     "total_q": 4,
     "want": 4,
-    "afford": 6
+    "afford": 7
   }
 }
