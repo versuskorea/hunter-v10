@@ -85,7 +85,8 @@ async function account(vars, { keyEnv, secEnv, varName, salt, px }) {
       const r = { hold, cash: cf.cash, fx: cf.fx, fxKey: cf.fxKey, fxKeys: cf.fxKeys, keys: cf.keys };
       if (px) {   // 메리츠 실시간 시세 (주간거래·프리·애프터 포함) — 대시보드 위 시세용
         const ses = clock(new Date()).session; r.px = {};
-        if (ses !== 'closed') await Promise.all(px.map(async s => { try { r.px[s] = await M.price(tok, s, ses); } catch (e) { if (e.code === 'TOKEN_DEAD') throw e; } }));
+        const list = [...new Set([...px, ...Object.keys(hold || {}).filter(s => hold[s] && hold[s].qty > 0)])];   // 12/24 TQQQ·SQQQ 등 보유 종목도 시세
+        if (ses !== 'closed') await Promise.all(list.map(async s => { try { r.px[s] = await M.price(tok, s, ses); } catch (e) { if (e.code === 'TOKEN_DEAD') throw e; } }));
       }
       return r;
     };
