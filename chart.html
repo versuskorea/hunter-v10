@@ -364,23 +364,24 @@ async function main() {
     }
     const TR = (raw.trades || []).filter(t => t.sym === sym && t.t).map(t => ({ ...t, x: posTs(t.t) })).filter(t => t.x != null);
     const ins = new Map();
-    for (const t of TR) {
-      marks.push({ kind: 'out', x: t.x, y: +t.px, lab: usd(t.pnl) });
+    TR.forEach((t, i) => {
+      marks.push({ kind: 'out', x: t.x, y: +t.px, lab: i >= TR.length - 3 ? usd(t.pnl) : '' });   // 손익 글자는 최근 3건만 (겹침 방지)
       if (t.ref > 0 && !ins.has(t.ref)) ins.set(t.ref, t.x);
-    }
+    });
     // 매수 시각은 기록이 없어 첫 매도 직전 봉 중 진입가에 가장 가까운 곳에 ▲
     for (const [ref, x1] of ins) {
       let bx = null, bd = Infinity;
       for (const [x, y] of P24) { if (x > x1) break; if (x >= x1 - 240) { const d = Math.abs(y - ref); if (d < bd) { bd = d; bx = x; } } }
       if (bx != null) marks.push({ kind: 'in', side: 1, x: bx, y: ref });
     }
+    const kindOf = x => /^절반 손절/.test(x.why) ? '절반 손절' : /^절반/.test(x.why) ? '절반 익절' : /^본전/.test(x.why) ? '본전' : /익절|TP/i.test(x.why) ? '익절' : /손절|SL|STOP/i.test(x.why) ? (x.pnl >= 0 ? '본전' : '손절') : /EOD|정리|종가/.test(x.why) ? '장 마감 정리' : '매도';
     const sum = TR.reduce((a, t) => a + (t.pnl || 0), 0);
     const seg = `<div class="seg" style="margin:0 0 8px">${['SOXL', 'SOXS'].map(s => `<a href="?k=hand&s=${s}" class="${s === sym ? 'on' : ''}">${s}</a>`).join('')}</div>`;
     const stTxt = s => ({ wait: '매수 대기', hold: '보유 중', done: '끝', expired: '만료', error: '오류' }[s] || s || '대기');
     html += `<div class="chartbox">${head('✋', '손 주문 · 스탑·게인', esc(String(raw.mode || '').toUpperCase()))}${seg}${lastP ? `<div class="sub2">${day.slice(5)} 한국 18시~다음 날 18시 · ${sym} <b style="color:var(--text);font-family:'JetBrains Mono',monospace;font-size:15px">${fmt(lastP[1])}</b></div>` : pxHead}`
       + (P24.length ? chart({ path: P24, x0: 0, x1: 1440, xt: [[0, 240], [330, 570], [720, 960], [960, 1200], [1440, 240]].map(([x, m]) => [x, kst(m)]), lines, marks, cur: cur24, area: true, col: tone }) : '<div class="empty">이날 봉이 없어요</div>')
       + (act.length ? act.map(a => row(`${a.off ? '⏸ ' : ''}${stTxt(a.st.st)}${a.st.st === 'hold' && a.st.bought ? ' ' + ((a.st.bought || 0) - (a.st.sold || 0)).toLocaleString() + '주' : ''}`, `<span style="font-size:11px">${esc(a.key)}</span>`)).join('') : row('등록된 줄', '없음'))
-      + (TR.length ? `<details style="margin-top:6px" open><summary class="sub">이날 체결 ${TR.length}건 · 합계 ${usd(sum)}</summary><table style="width:100%;font-size:12px;margin-top:4px"><tr><th style="text-align:left">시각</th><th style="text-align:left">내용</th><th>수량</th><th>가격</th><th>손익</th></tr>${TR.slice().reverse().map(t => `<tr><td>${new Date(t.t).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false })}</td><td style="font-size:11px">${esc(String(t.why || '').split(' ')[0])}</td><td style="text-align:right">${(t.qty || 0).toLocaleString()}</td><td style="text-align:right">${fmt(t.px)}</td><td style="text-align:right" class="${t.pnl >= 0 ? 'up' : 'dn'}">${usd(t.pnl)}</td></tr>`).join('')}</table></details>` : row('이날 체결', '없음'))
+      + (TR.length ? `<details style="margin-top:6px" open><summary class="sub">이날 체결 ${TR.length}건 · 합계 ${usd(sum)}</summary><table style="width:100%;font-size:12px;margin-top:4px"><tr><th style="text-align:left">시각</th><th style="text-align:left">내용</th><th>수량</th><th>가격</th><th>손익</th></tr>${TR.slice().reverse().map(t => `<tr><td>${new Date(t.t).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false })}</td><td style="font-size:11px;text-align:left">${esc(kindOf(t))}</td><td style="text-align:right">${(t.qty || 0).toLocaleString()}</td><td style="text-align:right">${fmt(t.px)}</td><td style="text-align:right" class="${t.pnl >= 0 ? 'up' : 'dn'}">${usd(t.pnl)}</td></tr>`).join('')}</table></details>` : row('이날 체결', '없음'))
       + `<div class="note">노랑 진입 · 초록 익절 · 청록 절반 익절 · 주황 절반 손절 · 빨강 손절 · 하늘 매수 대기 · ▲ 매수(시각 추정) ✕ 매도 · 회색 전일 종가 · 시각은 한국 시각 · 주간거래 봉은 줄이 있을 때만 쌓여요</div></div>`;
     if (isToday) { clearTimeout(window.__rt); window.__rt = setTimeout(() => main().catch(() => {}), 60000); }
   }
