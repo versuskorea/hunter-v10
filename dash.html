@@ -385,8 +385,8 @@ function pitLines() {
   el.innerHTML = LINES.length ? LINES.map((l, i) => {
     const off = l.startsWith('#'), t = off ? l.replace(/^#\s*/, '').trim() : l, st = PIT_R[t] || PIT_R[l] || {};
     const held = (st.bought || 0) - (st.sold || 0);
-    const s = off ? `<span class="k">⏸ 멈춤${st.st === 'hold' ? ' · ' + f0(held) + '주' : ''}</span>` : st.st === 'hold' ? `<span class="up">보유 ${f0(held)}주</span>` : st.st === 'done' ? '<span class="k">끝</span>' : `<span class="k">${esc(st.st || '대기')}</span>`;
-    const det = st.st === 'hold' ? `<div class="sub">평단 ${f2(st.avg)} · ${st.halfDone && st.slPx >= st.avg ? '본전 익절선' : '손절'} ${f2(st.slPx)}${st.halfPx && !st.halfDone ? ' · 절반 ' + f2(st.halfPx) : ''}${st.hslPx && !st.halfDone ? ' · 절반손절 ' + f2(st.hslPx) : ''}${st.tpPx ? ' · 익절 ' + f2(st.tpPx) : ''}</div>${pitPnl(st, t)}` : st.st === 'done' ? pitPnl(st, t) : st.st === 'error' && st.err ? `<div class="sub err">${esc(st.err)}</div>` : '';
+    const s = off ? `<span class="k">⏸ 멈춤${st.st === 'hold' ? ' · ' + f0(held) + '주' : ''}</span>` : st.st === 'hold' ? `<span class="up">보유 ${f0(held)}주</span>` : st.st === 'selling' ? `<span class="up">매도 중 ${f0(held)}주</span>` : st.st === 'done' ? '<span class="k">끝</span>' : `<span class="k">${esc(st.st || '대기')}</span>`;
+    const det = (st.st === 'hold' || st.st === 'selling') ? `<div class="sub">평단 ${f2(st.avg)} · ${st.halfDone && st.slPx >= st.avg ? '본전 익절선' : '손절'} ${f2(st.slPx)}${st.halfPx && !st.halfDone ? ' · 절반 ' + f2(st.halfPx) : ''}${st.hslPx && !st.halfDone ? ' · 절반손절 ' + f2(st.hslPx) : ''}${st.tpPx ? ' · 익절 ' + f2(st.tpPx) : ''}</div>${pitPnl(st, t)}` : st.st === 'done' ? pitPnl(st, t) : st.st === 'error' && st.err ? `<div class="sub err">${esc(st.err)}</div>` : '';
     return `<div class="pl ${off ? 'off' : ''}"><button class="sw ${off ? '' : 'on'}" onclick="pitTog(${i})" aria-label="켜기/끄기"></button><div class="t">${esc(t)}${det}</div><span class="pst">${s}</span><button class="xb" style="background:#1b2440;color:#9fb7ff" onclick="pitLv(${i})" aria-label="손절·익절 고치기">✎</button><button class="xb" onclick="pitDel(${i})" aria-label="지우기">✕</button></div>`;
   }).join('') : '<div class="k" style="font-size:13px">등록된 줄 없음</div>';
 }
@@ -545,7 +545,7 @@ setInterval(load, 60000);
 // 12/24 손 주문 보유 종목 현재가는 4초마다 메리츠에서 (전체 새로고침은 1분이라 손익 표시가 늦었음)
 setInterval(async () => {
   if (document.hidden) return;
-  const syms = [...new Set(LINES.filter(l => !l.startsWith('#')).map(l => [l.split(' ')[0], PIT_R[l] || {}]).filter(([, st]) => st.st === 'hold').map(([s]) => s))];
+  const syms = [...new Set(LINES.filter(l => !l.startsWith('#')).map(l => [l.split(' ')[0], PIT_R[l] || {}]).filter(([, st]) => st.st === 'hold' || st.st === 'selling').map(([s]) => s))];
   if (!syms.length) return;
   let ch = false;
   await Promise.all(syms.map(async s => {
