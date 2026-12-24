@@ -140,6 +140,9 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
 
   let S = {};
   try { S = JSON.parse(vars.MANUAL_STATE || '{}'); } catch { S = {}; }
+  // 12/24 일별 실적 (체결 기록은 80건만 남아서 따로 누적) — 처음엔 남아 있는 체결로 채움
+  const addDaily = (d, qty, px, ref) => { if (!(ref > 0)) return; const x = ((S.daily ||= {})[d] ||= { n: 0, w: 0, pnl: 0, cost: 0 }); const p = qty * (px - ref); x.n++; if (p > 0) x.w++; x.pnl = Math.round((x.pnl + p) * 100) / 100; x.cost = Math.round((x.cost + qty * ref) * 100) / 100; const ks = Object.keys(S.daily).sort(); while (ks.length > 400) delete S.daily[ks.shift()]; };
+  if (!S.daily) { S.daily = {}; for (const x of S.trades || []) if (x.d && x.ref) addDaily(x.d, x.qty, x.px, x.ref); }
   S.rules = S.rules || {};
   S.errs = S.errs || '';
   const errText = errors.join('\n');
@@ -351,6 +354,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
           const ref = st.avg || (st.cost && st.bought ? st.cost / st.bought : null);
           (S.trades = S.trades || []).push({ t: now.getTime(), d: clk.tradeDate, sym: r.sym, qty: add, px: avg, ref, pnl: ref ? add * (avg - ref) : null, why: String(o.why || '').slice(0, 60) });
           if (S.trades.length > 80) S.trades.splice(0, S.trades.length - 80);
+          if (!paper) addDaily(clk.tradeDate, add, avg, ref);
         } catch { /* 기록 실패는 무시 */ }
       }
       st.ord = null;
