@@ -542,6 +542,20 @@ async function setRatio(k, v) {
 mlFill(); fetch('/api/settings', { headers: { 'x-pin': window.__pin || getPin() }, cache: 'no-store' }).then(r => r.json()).then(j => { const v = j && j.vars && j.vars.MANUAL_MAX_LOSS, s = $('#mlSel'); if (s) { s.dataset.v = v == null || v === '' ? '2' : String(v); s.value = s.dataset.v; } }).catch(() => {});
 load();
 setInterval(load, 60000);
+// 12/24 손 주문 보유 종목 현재가는 4초마다 메리츠에서 (전체 새로고침은 1분이라 손익 표시가 늦었음)
+setInterval(async () => {
+  if (document.hidden) return;
+  const syms = [...new Set(LINES.filter(l => !l.startsWith('#')).map(l => [l.split(' ')[0], PIT_R[l] || {}]).filter(([, st]) => st.st === 'hold').map(([s]) => s))];
+  if (!syms.length) return;
+  let ch = false;
+  await Promise.all(syms.map(async s => {
+    try {
+      const r = await fetch(`/api/mzbars?s=${s}&px=1`, { headers: { 'x-pin': window.__pin || getPin() }, cache: 'no-store' }); const j = await r.json();
+      if (r.ok && j.px > 0) { const P = (window.__PX ||= {}); P[s] = { ...(P[s] || {}), last: j.px }; ch = true; }
+    } catch { }
+  }));
+  if (ch) pitLines();
+}, 4000);
 $('#curBtn').onclick = e => { e.preventDefault(); try { localStorage.setItem('cur', CUR === 'krw' ? 'usd' : 'krw'); } catch (x) {} location.reload(); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });   // 다른 앱 보다 돌아오면 바로 새로고침
 // 카드 아무 데나 누르면 그 카드의 차트(보드)로 이동 — 링크·버튼·펼치기는 원래대로
