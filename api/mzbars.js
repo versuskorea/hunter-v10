@@ -100,6 +100,10 @@ export default async function handler(req, res) {
   if (!pin) return res.status(503).json({ error: 'DASH_PIN 없음' });
   if (!safeEq(String(req.headers['x-pin'] || ''), pin)) return res.status(401).json({ error: 'PIN 이 틀려요' });
   const sym = (s => ['SOXL', 'SOXS', 'TQQQ', 'SQQQ', 'ANT'].includes(s) ? s : 'SOXL')(String(req.query.s || 'SOXL').toUpperCase());   // 12/24 TQQQ·SQQQ 손 주문
+  if (req.query.px) {   // 12/24 대시보드 손 주문 카드용: 현재가만 (가볍게 4초마다)
+    try { return res.status(200).json({ sym, px: await livePx(sym), t: Date.now() }); }
+    catch (e) { return res.status(502).json({ error: String(e.message || e).slice(0, 160) }); }
+  }
   const out = new Map(), err = [];
   try { for (const b of await tickBars(sym)) out.set(b.ts, b); } catch (e) { err.push('기록 ' + (e.message || e)); }
   try { for (const b of await meritzBars(sym)) out.set(b.ts, b); } catch (e) { err.push('메리츠 ' + String(e.message || e).slice(0, 120)); }
