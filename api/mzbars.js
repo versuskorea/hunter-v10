@@ -99,7 +99,7 @@ export default async function handler(req, res) {
   const pin = (process.env.DASH_PIN || '').trim();
   if (!pin) return res.status(503).json({ error: 'DASH_PIN 없음' });
   if (!safeEq(String(req.headers['x-pin'] || ''), pin)) return res.status(401).json({ error: 'PIN 이 틀려요' });
-  const sym = (s => ['SOXL', 'SOXS', 'TQQQ', 'SQQQ', 'ANTO'].includes(s) ? s : 'SOXL')(String(req.query.s || 'SOXL').toUpperCase());   // 12/24 TQQQ·SQQQ 손 주문
+  const sym = (s => ['SOXL', 'SOXS', 'TQQQ', 'SQQQ', 'ANTO', 'ANT'].includes(s) ? s : 'SOXL')(String(req.query.s || 'SOXL').toUpperCase());   // 12/24 TQQQ·SQQQ 손 주문
   const out = new Map(), err = [];
   try { for (const b of await tickBars(sym)) out.set(b.ts, b); } catch (e) { err.push('기록 ' + (e.message || e)); }
   try { for (const b of await meritzBars(sym)) out.set(b.ts, b); } catch (e) { err.push('메리츠 ' + String(e.message || e).slice(0, 120)); }
