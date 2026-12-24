@@ -190,7 +190,7 @@ const pxAt = (b1, m) => { if (m == null) return null; const b = b1.find(x => toM
 
 async function main() {
   if (!pin) { location.href = 'dash.html'; return; }
-  const sym = (s => K === 'hand' && ['SOXS', 'TQQQ', 'SQQQ', 'ANTO', 'ANT'].includes(s) ? s : K === 'bo' && s === 'SOXS' ? 'SOXS' : 'SOXL')((Q.get('s') || '').toUpperCase());
+  const sym = (s => K === 'hand' && ['SOXS', 'TQQQ', 'SQQQ', 'ANT'].includes(s) ? s : K === 'bo' && s === 'SOXS' ? 'SOXS' : 'SOXL')((Q.get('s') || '').toUpperCase());
   const [D, H] = await Promise.all([getJ('/api/dash?full=1&chart=1', { 'x-pin': pin }), getJ(`/api/history?symbol=${sym}&interval=1m`)]);
   if (K === 'race' || K === 'feed') { $('#day').style.display = 'none'; extra(D); return; }
   const days = [...new Set(H.bars.map(b => b.date))];
@@ -376,7 +376,7 @@ async function main() {
     }
     const kindOf = x => /^절반 손절/.test(x.why) ? '절반 손절' : /^절반/.test(x.why) ? '절반 익절' : /^본전/.test(x.why) ? '본전' : /익절|TP/i.test(x.why) ? '익절' : /손절|SL|STOP/i.test(x.why) ? (x.pnl >= 0 ? '본전' : '손절') : /EOD|정리|종가/.test(x.why) ? '장 마감 정리' : '매도';
     const sum = TR.reduce((a, t) => a + (t.pnl || 0), 0);
-    const seg = `<div class="seg" style="margin:0 0 8px">${['SOXL', 'SOXS', 'TQQQ', 'SQQQ', 'ANTO', 'ANT'].map(s => `<a href="?k=hand&s=${s}" class="${s === sym ? 'on' : ''}">${s}</a>`).join('')}</div>`;
+    const seg = `<div class="seg" style="margin:0 0 8px">${['SOXL', 'SOXS', 'TQQQ', 'SQQQ', 'ANT'].map(s => `<a href="?k=hand&s=${s}" class="${s === sym ? 'on' : ''}">${s}</a>`).join('')}</div>`;
     const stTxt = s => ({ wait: '매수 대기', hold: '보유 중', done: '끝', expired: '만료', error: '오류' }[s] || s || '대기');
     html += `<div class="chartbox">${head('✋', '손 주문 · 스탑·게인', esc(String(raw.mode || '').toUpperCase()))}${seg}${lastP ? `<div class="sub2">${day.slice(5)} 한국 18시~다음 날 18시 · ${sym} <b style="color:var(--text);font-family:'JetBrains Mono',monospace;font-size:15px">${fmt(lastP[1])}</b></div>` : pxHead}`
       + (P24.length ? chart({ path: P24, x0: 0, x1: 1440, xt: [[0, 240], [330, 570], [720, 960], [960, 1200], [1440, 240]].map(([x, m]) => [x, kst(m)]), lines, marks, cur: cur24, area: true, col: tone }) : '<div class="empty">이날 봉이 없어요</div>')
