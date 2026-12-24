@@ -492,7 +492,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
           ord.no = res.no; ord.cls = res.cls; ord.date = null;
           say.push(`📤 ${r.sym} ${side === 'BUY' ? '매수' : '매도'} ${qty}주 ${d.kind === 'MOC' ? 'MOC' : '지정가 ' + fmt(d.px)}  현재 ${fmt(px)} · ${d.why} · ${clk.session} · #${res.no}`);
         } catch (e) {
-          st.fails = (st.fails || 0) + 1;
+          st.fails = (st.fails || 0) + 1; st.err = String(e.message || e).slice(0, 160);   // 12/24 실패 이유를 카드에 표시
           say.push(`❌ ${r.sym} 주문 실패 ${e.message}${st.fails >= 3 ? ' → 규칙 정지' : ''}`);
           if (st.fails >= 3) st.st = 'error';
           continue;
