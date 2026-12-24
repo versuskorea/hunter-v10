@@ -25,6 +25,32 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:14px/1.
 @keyframes bl{50%{opacity:.35}}
 .ohlc{padding:0 12px;font:11px 'JetBrains Mono',monospace;color:var(--dim);min-height:15px}
 #main{flex:1 1 auto;min-height:0;position:relative}
+#rsi{flex:0 0 22%;min-height:90px;border-top:1px solid var(--line);position:relative}
+.lab{position:absolute;left:8px;top:4px;font:600 11px 'JetBrains Mono',monospace;color:#facc15;z-index:3;pointer-events:none}
+.body{flex:1 1 auto;display:flex;min-height:0}
+.col{flex:1 1 auto;display:flex;flex-direction:column;min-width:0;min-height:0}
+#ord{flex:0 0 390px;border-left:1px solid var(--line);overflow:auto;padding:8px 12px 12px}
+#ord.off{display:none}
+@media(max-width:900px){.body{flex-direction:column}#ord{flex:0 0 auto;max-height:55%;border-left:0;border-top:1px solid var(--line);display:none}#ord.on{display:block}#ord.off{display:none}}
+#ord h3{margin:2px 0 6px;font-size:13px}
+.pl{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed #1e2436}
+.pl .t{flex:1;font-size:12px;word-break:break-all}.pl.off .t{color:#5a6278;text-decoration:line-through}
+.pl .sub{font-size:11.5px;color:var(--dim);margin-top:2px}
+.sw{flex:none;width:40px;height:24px;border-radius:99px;border:0;background:#2a3147;position:relative;padding:0}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#8a93a8;transition:left .15s}
+.sw.on{background:#3ddc97}.sw.on::after{left:19px;background:#fff}
+.xb{flex:none;border:0;background:#2a1820;color:#ff8a9a;border-radius:8px;width:30px;height:28px;font-size:13px}
+.pst{font-size:12px;white-space:nowrap}
+.nb{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.nb .g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:6px}
+.nb label{display:block;font-size:10.5px;color:var(--dim);margin-bottom:2px}
+.nb input,.nb select{width:100%;padding:7px;border-radius:9px;border:1px solid var(--line);background:#0f1320;color:var(--tx);font-size:14px}
+.ob{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.ob button{border:1px solid var(--line);background:#0f1320;color:var(--dim);border-radius:99px;padding:5px 10px;font-size:12px}
+.ob button.on{border-color:var(--acc);color:#fff;background:#231c40}
+#nPrev{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#c9b8ff;margin-top:8px;word-break:break-all}
+.btn{margin-top:10px;padding:10px 16px;border-radius:12px;border:0;background:var(--acc);color:#fff;font-size:15px;width:100%}
+#pmsg{font-size:12px;margin-top:6px}#pmsg.err{color:var(--dn)}#pmsg.ok{color:var(--up)}
 #perf{flex:0 0 auto;max-height:46%;overflow:auto;border-top:1px solid var(--line);display:none;padding:6px 12px 8px}
 #perf.on{display:block}
 #perf table{width:100%;border-collapse:collapse;font:12px 'JetBrains Mono',monospace}
@@ -43,12 +69,39 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:14px/1.
     <a class="back" href="dash.html">‹</a>
     <div class="seg" id="symSeg"></div>
     <div class="seg" id="tfSeg"></div>
-    <div class="seg" id="pfSeg"><button id="pfBtn">📊 실적</button></div>
+    <div class="seg" id="pfSeg"><button id="pfBtn">📊 실적</button><button id="odBtn">✋ 주문</button></div>
   </div>
   <div class="px"><span id="sym">SOXL</span><b id="last">-</b><span class="c" id="chg"></span><span class="s"><span class="dot" id="dot"></span><span id="stat">불러오는 중</span></span></div>
   <div class="ohlc" id="ohlc"></div>
-  <div id="main"></div>
-  <div id="perf"></div>
+  <div class="body">
+    <div class="col">
+      <div id="main"></div>
+      <div id="rsi"><div class="lab" id="rsiLab">RSI 14</div></div>
+      <div id="perf"></div>
+    </div>
+    <div id="ord">
+      <h3>✋ 손 주문 · 스탑·게인</h3>
+      <div id="oLines"><div style="color:var(--dim);font-size:12px">불러오는 중…</div></div>
+      <div class="nb">
+        <div style="font-size:11.5px;color:var(--dim)">새 줄 추가 · 바로 매수 또는 가격 이하 매수 → 익절·손절 자동</div>
+        <div class="g">
+          <div><label>종목</label><select id="nSym"><option>SOXL</option><option>SOXS</option><option>TQQQ</option><option>SQQQ</option><option>ANT</option></select></div>
+          <div><label>진입</label><select id="nEnt"><option value="NOW">바로 매수</option><option value="IF">가격 이하</option></select></div>
+          <div><label>진입가 (가격 이하)</label><input id="nPx" type="number" inputmode="decimal" step="0.01" placeholder="예: 29.5"></div>
+          <div><label>위아래 %</label><input id="nBoth" type="number" inputmode="decimal" step="0.01" placeholder="예: 0.5" value="0.5"></div>
+          <div><label>손절</label><input id="nSl" type="text" placeholder="28.8 또는 -3%"></div>
+          <div><label>봉</label><select id="nTf"><option value="1M">1분봉</option><option value="3M">3분봉</option><option value="5M">5분봉</option></select></div>
+          <div><label>최대 수량</label><input id="nQty" type="number" inputmode="numeric" value="1000"></div>
+          <div><label>RISK ($)</label><input id="nRisk" type="number" inputmode="numeric" value="500"></div>
+          <div><label>절반 익절 (R)</label><input id="nHalf" type="number" inputmode="decimal" step="0.1" value="0.5"></div>
+        </div>
+        <div class="ob" id="nOpts"></div>
+        <div id="nPrev"></div>
+        <button class="btn" onclick="addLine()">＋ 이 줄 추가 (바로 저장)</button>
+        <div id="pmsg"></div>
+      </div>
+    </div>
+  </div>
   <div class="info" id="info"></div>
 </div>
 <script>
@@ -70,7 +123,7 @@ function seg(el, opts, cur, pick) {
 }
 function go() { const u = new URL(location.href); u.searchParams.set('s', SYM); u.searchParams.set('tf', TF); history.replaceState(null, '', u); reload().then(loadState); }
 function drawSegs() {
-  seg('#symSeg', SYMS.map(s => [s, s]), SYM, v => { SYM = v; drawSegs(); go(); });
+  seg('#symSeg', SYMS.map(s => [s, s]), SYM, v => { SYM = v; drawSegs(); if ($('#nSym')) { $('#nSym').value = SYM; nPrevUp(); } go(); });
   seg('#tfSeg', [[1, '1분'], [3, '3분'], [5, '5분']], TF, v => { TF = +v; drawSegs(); go(); });
 }
 drawSegs();
@@ -90,11 +143,36 @@ const cs = ch.addCandlestickSeries({ upColor: '#22c55e', downColor: '#ef4444', b
 const vs = ch.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: 'v', lastValueVisible: false, priceLineVisible: false });
 ch.priceScale('v').applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
 cs.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.18 } });
+// ── RSI(14) — 봇·메리츠와 같은 공식(최근 14봉 상승폭 합 ÷ 전체 변동폭 합), 30 아래 하늘 · 70 위 빨강
+const rc = LC.createChart($('#rsi'), { ...base, autoSize: true, timeScale: { ...base.timeScale, visible: false } });
+const T0 = 'rgba(0,0,0,0)';
+const rLo = rc.addBaselineSeries({ baseValue: { type: 'price', price: 30 }, topLineColor: T0, topFillColor1: T0, topFillColor2: T0, bottomLineColor: '#38bdf8', bottomFillColor1: 'rgba(56,189,248,.85)', bottomFillColor2: 'rgba(56,189,248,.85)', lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+const rHi = rc.addBaselineSeries({ baseValue: { type: 'price', price: 70 }, topLineColor: '#f87171', topFillColor1: 'rgba(248,113,113,.8)', topFillColor2: 'rgba(248,113,113,.8)', bottomLineColor: T0, bottomFillColor1: T0, bottomFillColor2: T0, lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+const rs = rc.addLineSeries({ color: '#facc15', lineWidth: 1.5, priceLineVisible: false, lastValueVisible: true });
+const R100 = () => ({ priceRange: { minValue: 0, maxValue: 100 } });
+[rLo, rHi, rs].forEach(x => x.applyOptions({ autoscaleInfoProvider: R100 }));
+rs.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.08 } });
+[70, 30].forEach(p => rs.createPriceLine({ price: p, color: '#6b7280', lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: '' }));
+let RSI = [];
+function rsiCalc(c, n = 14) {
+  const r = new Array(c.length).fill(null); if (c.length <= n) return r;
+  for (let i = n; i < c.length; i++) { let g = 0, l = 0; for (let k = i - n + 1; k <= i; k++) { const d = c[k] - c[k - 1]; if (d > 0) g += d; else l -= d; } r[i] = g + l === 0 ? 50 : 100 * g / (g + l); }
+  return r;
+}
+function drawRsi(lastOnly) {
+  if (lastOnly && RSI.length === BARS.length) { const rr = rsiCalc(BARS.slice(-16).map(b => b.close)); RSI[RSI.length - 1] = rr[rr.length - 1]; const b = BARS[BARS.length - 1], v = RSI[RSI.length - 1]; if (v != null) { const p = { time: b.time, value: v }; rs.update(p); rLo.update(p); rHi.update(p); } }
+  else { RSI = rsiCalc(BARS.map(b => b.close)); const pts = BARS.map((b, i) => RSI[i] == null ? { time: b.time } : { time: b.time, value: RSI[i] }); rs.setData(pts); rLo.setData(pts); rHi.setData(pts); }
+  const ri = RSI[RSI.length - 1]; $('#rsiLab').textContent = `RSI(14) ${ri == null ? '-' : ri.toFixed(1)}`;
+}
+let syncing = false;   // 두 차트 가로 동기화
+ch.timeScale().subscribeVisibleLogicalRangeChange(r => { if (syncing || !r) return; syncing = true; rc.timeScale().setVisibleLogicalRange(r); syncing = false; });
+rc.timeScale().subscribeVisibleLogicalRangeChange(r => { if (syncing || !r) return; syncing = true; ch.timeScale().setVisibleLogicalRange(r); syncing = false; });
 ch.subscribeCrosshairMove(p => {
   const d = p && p.time ? p.seriesData.get(cs) : null;
   $('#ohlc').dataset.hover = d ? '1' : '';
   const b = d || BARS[BARS.length - 1]; if (!b) return;
-  $('#ohlc').innerHTML = `${kt(b.time)} 시 ${fmt(b.open)} 고 ${fmt(b.high)} 저 ${fmt(b.low)} 종 <span class="${b.close >= b.open ? 'up' : 'dn'}">${fmt(b.close)}</span>`;
+  const ri = RSI[BARS.findIndex(x => x.time === b.time)];
+  $('#ohlc').innerHTML = `${kt(b.time)} 시 ${fmt(b.open)} 고 ${fmt(b.high)} 저 ${fmt(b.low)} 종 <span class="${b.close >= b.open ? 'up' : 'dn'}">${fmt(b.close)}</span> · RSI ${ri == null ? '-' : ri.toFixed(1)}`;
 });
 const kt = t => { const d = new Date(t * 1000); return `${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCDate()).padStart(2, '0')} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
 
@@ -140,6 +218,7 @@ function render(fit) {
   cs.setData(BARS.map(b => ({ time: b.time, open: b.open, high: b.high, low: b.low, close: b.close })));
   vs.setData(BARS.map(b => ({ time: b.time, value: b.vol, color: b.close >= b.open ? 'rgba(34,197,94,.35)' : 'rgba(239,68,68,.35)' })));
   cs.setMarkers(marks());
+  drawRsi();
   if (fit) {   // 처음엔 오늘(한국 날짜) 봉부터
     const n = BARS.length, today0 = Math.floor((Date.now() / 1000 + KST) / 86400) * 86400;
     let i0 = BARS.findIndex(b => b.time >= today0);
@@ -211,8 +290,8 @@ async function tick(my) {
       BARS = nbars; const b = BARS[BARS.length - 1];
       cs.update({ time: b.time, open: b.open, high: b.high, low: b.low, close: b.close });
       vs.update({ time: b.time, value: b.vol, color: b.close >= b.open ? 'rgba(34,197,94,.35)' : 'rgba(239,68,68,.35)' });
-      head();
-    } else render(false);
+      drawRsi(true); head(); oLines();
+    } else { render(false); oLines(); }
   } catch (e) { /* 다음 틱에 다시 */ }
 }
 function loop(my) {
@@ -237,6 +316,7 @@ async function loadState() {
     if (!window.__fx) { window.__fx = 1; getJ('/api/dash', { 'x-pin': pin }).then(j => { if (j.fx > 0) { FX = j.fx; if ($('#perf').classList.contains('on')) drawPerf(); } }).catch(() => {}); }   // 차트용 응답엔 환율이 없어서 한 번만 따로
     const M = D.manual || {}, raw = M.raw || {}, R = raw.rules || {};
     ALLTR = raw.trades || []; DAILY = raw.daily || {};
+    if (!PIT_BUSY) { LINES = (M.lines || []).slice(); PIT_R = R; oLines(); }
     TRADES = ALLTR.filter(t => t.sym === SYM && t.t && t.pnl != null);
     const rules = Object.entries(R).filter(([k]) => new RegExp('^\\s*' + SYM + '\\b', 'i').test(k));
     plines.forEach(l => cs.removePriceLine(l)); plines = []; PLAB = []; const txt = [];
@@ -274,6 +354,88 @@ function drawPerf() {
 }
 $('#pfBtn').onclick = () => { const on = $('#perf').classList.toggle('on'); $('#pfBtn').classList.toggle('on', on); if (on) drawPerf(); };
 if (Q.get('perf')) { $('#perf').classList.add('on'); $('#pfBtn').classList.add('on'); }
+
+// ── ✋ 주문표 (대시보드 손 주문 카드와 같은 줄을 읽고 고침 · 저장하면 봇이 1분 안에 읽음)
+let LINES = [], PIT_R = {}, PIT_BUSY = false;
+const OPT = { RTH: false, EOD: true, BE: true, HS: true };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const f0 = x => Math.round(Number(x) || 0).toLocaleString();
+function pnlOf(st, sym) {
+  const cost = +st.cost || 0, bought = +st.bought || 0, sold = +st.sold || 0; if (!cost || !bought) return '';
+  const avg = cost / bought, px = sym === SYM && BARS.length ? BARS[BARS.length - 1].close : 0, held = bought - sold;
+  const real = (+st.proceeds || 0) - sold * avg, open = held > 0 && px ? held * (px - avg) : 0;
+  if (held > 0 && !px) return sold ? `<div class="sub">실현 ${usd(real)}</div>` : '';
+  const tot = real + open, pct = tot / cost * 100;
+  return `<div class="sub">${held > 0 ? `현재 ${fmt(px)} · ` : ''}<b class="${tot >= 0 ? 'up' : 'dn'}">${usd(tot)} (${tot >= 0 ? '+' : '−'}${Math.abs(pct).toFixed(2)}%)</b>${held > 0 && sold ? ` · 실현 ${usd(real)}` : ''}</div>`;
+}
+function oLines() {
+  const el = $('#oLines'); if (!el) return;
+  el.innerHTML = LINES.length ? LINES.map((l, i) => {
+    const off = l.startsWith('#'), t = off ? l.replace(/^#\s*/, '').trim() : l, st = PIT_R[t] || PIT_R[l] || {}, sym = (t.match(/^(\S+)/) || [])[1];
+    const held = (st.bought || 0) - (st.sold || 0), on = st.st === 'hold' || st.st === 'selling';
+    const s = off ? `<span style="color:var(--dim)">⏸ 멈춤</span>` : st.st === 'hold' ? `<span class="up">보유 ${f0(held)}주</span>` : st.st === 'selling' ? `<span class="up">매도 중 ${f0(held)}주</span>` : st.st === 'done' ? '<span style="color:var(--dim)">끝</span>' : `<span style="color:var(--dim)">${esc(st.st || '대기')}</span>`;
+    const det = on ? `<div class="sub">평단 ${fmt(st.avg)} · ${st.halfDone && st.slPx >= st.avg ? '본전' : '손절'} ${fmt(st.slPx)}${st.halfPx && !st.halfDone ? ' · 절반 ' + fmt(st.halfPx) : ''}${st.hslPx && !st.halfDone ? ' · 절반손절 ' + fmt(st.hslPx) : ''}${st.tpPx ? ' · 익절 ' + fmt(st.tpPx) : ''}</div>${pnlOf(st, sym)}` : st.st === 'done' ? pnlOf(st, sym) : st.st === 'error' && st.err ? `<div class="sub dn">${esc(st.err)}</div>` : '';
+    return `<div class="pl ${off ? 'off' : ''}"><button class="sw ${off ? '' : 'on'}" onclick="pitTog(${i})" aria-label="켜기/끄기"></button><div class="t">${esc(t)}${det}</div><span class="pst">${s}</span><button class="xb" style="background:#1b2440;color:#9fb7ff" onclick="pitLv(${i})" aria-label="손절·익절 고치기">✎</button><button class="xb" onclick="pitDel(${i})" aria-label="지우기">✕</button></div>`;
+  }).join('') : '<div style="color:var(--dim);font-size:12px">등록된 줄 없음</div>';
+}
+function pmsg(t, err) { const m = $('#pmsg'); if (m) { m.textContent = t; m.className = err ? 'err' : 'ok'; } }
+async function pitSave(msg) {
+  PIT_BUSY = true; oLines(); pmsg('저장 중…');
+  try {
+    const r = await fetch('/api/settings', { method: 'POST', headers: { 'x-pin': pin, 'content-type': 'application/json' }, body: JSON.stringify({ set: { MANUAL: LINES.join('\n') } }) });
+    const j = await r.json(); if (!r.ok || !j.ok) throw new Error(j.error || r.status);
+    pmsg(msg + ' · 1분 안에 봇이 읽어요');
+  } catch (e) { pmsg('저장 실패: ' + (e.message || e) + ' · 원래대로 다시 불러옴', 1); }
+  PIT_BUSY = false; setTimeout(loadState, 1500);
+}
+function pitTog(i) { const l = LINES[i]; LINES[i] = l.startsWith('#') ? l.replace(/^#\s*/, '') : '# ' + l; pitSave(LINES[i].startsWith('#') ? '멈춤 (기록 유지)' : '다시 켬'); }
+function pitDel(i) { if (!confirm('이 줄을 지울까요?\n' + LINES[i])) return; LINES.splice(i, 1); pitSave('지움'); }
+function xLv(v, sign) {
+  v = String(v || '').trim().replace(/\s/g, '').replace('−', '-'); if (!v) return '';
+  if (v.endsWith('%')) { const n = Math.abs(parseFloat(v)); if (!(n > 0)) return ''; return (sign < 0 ? '-' : '+') + n + '%'; }
+  const n = parseFloat(v); if (!(n > 0)) return ''; if (n <= 10) return (sign < 0 ? '-' : '+') + n + '%';
+  return String(n);
+}
+function lvLine(t) {
+  const cur = re => { const m = t.match(re); return m ? m[1] : ''; };
+  const sl = prompt('손절 (가격 또는 -%) — 비우면 그대로 · ±0.5 처럼 쓰면 위아래 같은 %로 익절·손절', cur(/\bSL=(\S+)/i)); if (sl === null) return null;
+  const bm = sl.trim().match(/^(?:±|\+-|\+\/-)\s*([\d.]+)%?$/);
+  if (bm && +bm[1] > 0) return t.replace(/\s+(SL|TP)=\S+/gi, '') + ` TP=+${+bm[1]}% SL=-${+bm[1]}%`;
+  const tp = prompt('익절 (가격, 또는 % — 1 이면 +1%) — 비우면 그대로, 0 이면 없앰', cur(/\bTP=(\S+)/i)); if (tp === null) return null;
+  let n = t;
+  if (sl.trim()) { const v = xLv(sl, -1); if (!v) { alert('손절 값을 모르겠어요'); return null; } n = /\bSL=\S+/i.test(n) ? n.replace(/\bSL=\S+/i, 'SL=' + v) : n + ' SL=' + v; }
+  if (tp.trim() === '0') n = n.replace(/\s+TP=\S+/i, '');
+  else if (tp.trim()) { const v = xLv(tp, 1); if (!v) { alert('익절 값을 모르겠어요'); return null; } n = /\bTP=\S+/i.test(n) ? n.replace(/\bTP=\S+/i, 'TP=' + v) : n + ' TP=' + v; }
+  return n === t ? null : n;
+}
+function pitLv(i) {
+  const l = LINES[i], t = l.replace(/^#\s*/, ''); const n = lvLine(t); if (!n) return;
+  if (LINES.some((x, k) => k !== i && x.replace(/^#\s*/, '') === n)) { pmsg('같은 줄이 이미 있어요', 1); return; }
+  LINES[i] = (l.startsWith('#') ? '# ' : '') + n; pitSave('손절·익절 고침 (보유 그대로)');
+}
+function build() {
+  const s = $('#nSym').value, q = Math.max(1, +$('#nQty').value || 1000), r = +$('#nRisk').value || 0, h = +$('#nHalf').value;
+  const ent = $('#nEnt').value, px = parseFloat($('#nPx').value), sl = xLv($('#nSl').value, -1), bth = Math.abs(parseFloat($('#nBoth').value));
+  if (ent === 'IF' && !(px > 0)) return '';
+  let l = `${s} BUY ${q} ${ent === 'IF' ? 'IF<=' + px : 'NOW'}`;
+  if (bth > 0) l += ` TP=+${bth}% SL=-${bth}%`; else if (sl) l += ' SL=' + sl; else return '';   // 손절 없는 매수 줄 금지
+  if (h > 0) l += ` HALF=R${h}${OPT.BE ? 'BE' : ''}${OPT.HS ? ' HSL=R' + h : ''}`;
+  if (OPT.EOD) l += ' EOD'; if (OPT.RTH) l += ' RTH';
+  if (r > 0) l += ` RISK=${r}`;
+  return l;
+}
+function nPrevUp() { $('#nPrev').textContent = build() || '진입 가격·손절(또는 위아래 %)을 넣어주세요'; }
+function opts() {
+  $('#nOpts').innerHTML = [['RTH', '정규장만'], ['EOD', '장 마감 정리'], ['BE', '절반 익절 뒤 본전 손절'], ['HS', '절반 손절 (−R)']].map(([k, t]) => `<button class="${OPT[k] ? 'on' : ''}" data-k="${k}">${t}</button>`).join('');
+  $('#nOpts').querySelectorAll('button').forEach(b => b.onclick = () => { OPT[b.dataset.k] = !OPT[b.dataset.k]; opts(); });
+  nPrevUp();
+}
+['#nSym', '#nEnt', '#nPx', '#nBoth', '#nSl', '#nTf', '#nQty', '#nRisk', '#nHalf'].forEach(s => $(s).addEventListener('input', nPrevUp));
+function addLine() { const l = build(); if (!l) { pmsg('진입 가격·손절(또는 위아래 %)을 넣어주세요', 1); return; } if (LINES.includes(l)) { pmsg('같은 줄이 이미 있어요', 1); return; } LINES.push(l); pitSave('추가함'); }
+$('#nSym').value = SYM; opts();
+const wide = () => matchMedia('(min-width:901px)').matches;
+$('#odBtn').onclick = () => { const o = $('#ord'); if (wide()) { o.classList.toggle('off'); o.classList.remove('on'); } else { o.classList.remove('off'); o.classList.toggle('on'); } $('#odBtn').classList.toggle('on', wide() ? !o.classList.contains('off') : o.classList.contains('on')); };
+$('#odBtn').classList.toggle('on', wide());
 
 reload().then(loadState);
 setInterval(() => { if (!document.hidden) loadState(); }, 20000);
