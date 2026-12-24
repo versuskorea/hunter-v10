@@ -113,7 +113,7 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:11px;color:var(--dim)}
     <div class="nb">
       <div class="sub">새 줄 추가 · 바로 매수 또는 가격 이하 매수 → 익절·손절 자동</div>
       <div class="g">
-        <div><label>종목</label><select id="nSym"><option>SOXL</option><option>SOXS</option><option>TQQQ</option><option>SQQQ</option><option>ANTO</option></select></div>
+        <div><label>종목</label><select id="nSym"><option>SOXL</option><option>SOXS</option><option>TQQQ</option><option>SQQQ</option><option>ANTO</option><option>ANT</option></select></div>
         <div><label>진입</label><select id="nEnt"><option value="NOW">바로 매수</option><option value="IF">가격 이하</option></select></div>
         <div><label>진입가 (가격 이하)</label><input id="nPx" type="number" inputmode="decimal" step="0.01" placeholder="예: 29.5"></div>
         <div><label>위아래 % (바로·가격: 체결가 기준 익절·손절)</label><input id="nBoth" type="number" inputmode="decimal" step="0.01" placeholder="예: 0.5" value="0.5"></div>
@@ -131,7 +131,7 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:11px;color:var(--dim)}
     <div class="nb" id="sxBox" style="margin-top:12px">
       <div class="sub">갖고 있는 주식 매도 줄 (익절·손절) · 스나이퍼 물량 말고 따로 산 것만 · %는 평균단가 기준</div>
       <div class="g">
-        <div><label>종목</label><select id="sSym"><option>SOXL</option><option>SOXS</option><option>TQQQ</option><option>SQQQ</option><option>ANTO</option></select></div>
+        <div><label>종목</label><select id="sSym"><option>SOXL</option><option>SOXS</option><option>TQQQ</option><option>SQQQ</option><option>ANTO</option><option>ANT</option></select></div>
         <div><label>수량</label><input id="sQty" type="number" inputmode="numeric" value="500"></div>
         <div><label>익절 (가격 또는 +%)</label><input id="sTp" type="text" placeholder="예: 36 또는 +5%"></div>
         <div><label>손절 (가격 또는 −%)</label><input id="sSl" type="text" placeholder="예: 30 또는 -3%"></div>
@@ -386,7 +386,7 @@ function pitLines() {
     const off = l.startsWith('#'), t = off ? l.replace(/^#\s*/, '').trim() : l, st = PIT_R[t] || PIT_R[l] || {};
     const held = (st.bought || 0) - (st.sold || 0);
     const s = off ? `<span class="k">⏸ 멈춤${st.st === 'hold' ? ' · ' + f0(held) + '주' : ''}</span>` : st.st === 'hold' ? `<span class="up">보유 ${f0(held)}주</span>` : st.st === 'done' ? '<span class="k">끝</span>' : `<span class="k">${esc(st.st || '대기')}</span>`;
-    const det = st.st === 'hold' ? `<div class="sub">평단 ${f2(st.avg)} · ${st.halfDone && st.slPx >= st.avg ? '본전 익절선' : '손절'} ${f2(st.slPx)}${st.halfPx && !st.halfDone ? ' · 절반 ' + f2(st.halfPx) : ''}${st.hslPx && !st.halfDone ? ' · 절반손절 ' + f2(st.hslPx) : ''}${st.tpPx ? ' · 익절 ' + f2(st.tpPx) : ''}</div>${pitPnl(st, t)}` : st.st === 'done' ? pitPnl(st, t) : '';
+    const det = st.st === 'hold' ? `<div class="sub">평단 ${f2(st.avg)} · ${st.halfDone && st.slPx >= st.avg ? '본전 익절선' : '손절'} ${f2(st.slPx)}${st.halfPx && !st.halfDone ? ' · 절반 ' + f2(st.halfPx) : ''}${st.hslPx && !st.halfDone ? ' · 절반손절 ' + f2(st.hslPx) : ''}${st.tpPx ? ' · 익절 ' + f2(st.tpPx) : ''}</div>${pitPnl(st, t)}` : st.st === 'done' ? pitPnl(st, t) : st.st === 'error' && st.err ? `<div class="sub err">${esc(st.err)}</div>` : '';
     return `<div class="pl ${off ? 'off' : ''}"><button class="sw ${off ? '' : 'on'}" onclick="pitTog(${i})" aria-label="켜기/끄기"></button><div class="t">${esc(t)}${det}</div><span class="pst">${s}</span><button class="xb" style="background:#1b2440;color:#9fb7ff" onclick="pitLv(${i})" aria-label="손절·익절 고치기">✎</button><button class="xb" onclick="pitDel(${i})" aria-label="지우기">✕</button></div>`;
   }).join('') : '<div class="k" style="font-size:13px">등록된 줄 없음</div>';
 }
