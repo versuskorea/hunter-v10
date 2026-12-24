@@ -6,7 +6,22 @@ const OK = new Set(['0000', '0001', '5762', '5766', '5820', '5822']);
 export const EXCH = { // 시세 거래소 코드 → 주문 벤더 코드
   AX: '0066', OQ: '0537', NY: '0321',
 };
-export const SYMBOL_EXCH = { SOXL: 'AX', SOXS: 'AX', TQQQ: 'OQ', SQQQ: 'OQ', NVDL: 'OQ', UCO: 'AX', SCO: 'AX', TSLL: 'OQ', QQQ: 'OQ', ANTO: 'AX' };   // ANTO: Direxion 2X Anthropic (NYSE Arca)
+export const SYMBOL_EXCH = { SOXL: 'AX', SOXS: 'AX', TQQQ: 'OQ', SQQQ: 'OQ', NVDL: 'OQ', UCO: 'AX', SCO: 'AX', TSLL: 'OQ', QQQ: 'OQ' };   // 표에 없는 종목(ANTO 등)은 exOf 가 시장을 찾는다
+
+// 표에 없는 종목은 나스닥 → 아멕스(NYSE Arca) → 뉴욕 순으로 정규 현재가가 나오는 시장을 찾아 기억한다 (12/24 ANTO 등)
+const _exTry = {};
+async function exOf(tok, sym) {
+  if (SYMBOL_EXCH[sym]) return SYMBOL_EXCH[sym];
+  if (_exTry[sym] && Date.now() - _exTry[sym] < 60000) return 'AX';
+  for (const code of ['OQ', 'AX', 'NY']) {
+    try {
+      const d = await call(tok, 'GET', '/market/v1/overseas/prices', { query: { mrkt_div_code: 'OV', mrkt_cls_code: code, iscd: sym, dely_rltm_cls_code: process.env.MERITZ_REALTIME || '0' } });
+      if (Number(d && d.prpr) > 0) { SYMBOL_EXCH[sym] = code; return code; }
+    } catch (e) { if (e.code === 'TOKEN_DEAD') throw e; }
+  }
+  _exTry[sym] = Date.now();
+  return 'AX';
+}
 
 const mac = () => (process.env.MERITZ_MAC || '02A1B2C3D4E5').replace(/[^0-9A-Fa-f]/g, '').slice(0, 12).toUpperCase();
 
@@ -54,7 +69,7 @@ export async function call(tok, method, path, opt = {}) {
 //   day   → /prices/daytime (dytm_prpr). 없으면 에러(멈춤) — 옛 가격으로 판단하지 않는다
 //   after → /prices/after (mkt_aft_prpr). 애프터 체결이 아직 없으면 정규장 현재가
 export async function price(tok, sym, session) {
-  const ex = SYMBOL_EXCH[sym] || 'AX';
+  const ex = await exOf(tok, sym);
   const query = { mrkt_div_code: 'OV', mrkt_cls_code: ex, iscd: sym, dely_rltm_cls_code: process.env.MERITZ_REALTIME || '0' };
   if (session === 'day') {
     const d = await call(tok, 'GET', '/market/v1/overseas/prices/daytime', { query });
@@ -78,7 +93,7 @@ export async function price(tok, sym, session) {
 
 export async function order(tok, side, sym, qty, kind, px) {
   // kind: LIMIT | MOC | LOC (LOC 코드는 sniper-bot broker.py 와 같음: 32/7)
-  const ex = EXCH[SYMBOL_EXCH[sym] || 'AX'];
+  const ex = EXCH[await exOf(tok, sym)];
   const cls = kind === 'MOC' ? '34' : kind === 'LOC' ? '32' : '01';
   const body = {
     ovrs_stck_symb_iscd: sym, ovrs_exch_vndr_idno: ex, oder_cls_code: cls,
@@ -187,7 +202,7 @@ export async function candles(tok, sym, sec) {
     if (out.length && out[out.length - 1].n < 3) out.pop(); // 아직 안 끝난 3분봉은 버린다
     return out;
   }
-  const ex = SYMBOL_EXCH[sym] || 'AX';
+  const ex = await exOf(tok, sym);
   const d = await call(tok, 'GET', '/market/v1/overseas/candles/minutes', {
     query: { mrkt_div_code: 'OV', mrkt_cls_code: ex, iscd: sym, dely_rltm_cls_code: process.env.MERITZ_REALTIME || '0', hour_cls_code: String(sec) },
   });
@@ -199,7 +214,7 @@ export async function candles(tok, sym, sec) {
 
 // 일봉: 최신 → 오래된 {date:'YYYY-MM-DD', c}
 export async function days(tok, sym) {
-  const ex = SYMBOL_EXCH[sym] || 'AX';
+  const ex = await exOf(tok, sym);
   const d = await call(tok, 'GET', '/market/v1/overseas/candles/days', {
     query: { mrkt_div_code: 'OV', mrkt_cls_code: ex, iscd: sym, dely_rltm_cls_code: process.env.MERITZ_REALTIME || '0', mod_stpr_cls_code: '1' },
   });
