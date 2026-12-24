@@ -323,6 +323,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
         if (r.hsl && st.slPx && st.slPx < entry && !st.halfDone) st.hslPx = tick(entry - r.hsl * (entry - st.slPx));
         if (r.eod && !st.expDate) st.expDate = eodDate();
         if (o.sigId) st.lastSig = o.sigId;
+        try { (S.buys = S.buys || []).push({ t: now.getTime(), sym: r.sym, qty: add, px: avg }); if (S.buys.length > 80) S.buys.splice(0, S.buys.length - 80); } catch { }   // 12/24 차트에 매수 시점 표시
         say.push(`${tag}✅ ${r.sym} 매수 ${add}주 @${fmt(avg)}  (${o.why})${lvText(st) ? '\n   🎯 ' + lvText(st) : ''}`);
       }
       st.ord = null;
