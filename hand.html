@@ -234,6 +234,7 @@ async function loadState() {
   try {
     const D = await getJ('/api/dash?full=1&chart=1', { 'x-pin': pin });
     FX = D.fx || FX;
+    if (!window.__fx) { window.__fx = 1; getJ('/api/dash', { 'x-pin': pin }).then(j => { if (j.fx > 0) { FX = j.fx; if ($('#perf').classList.contains('on')) drawPerf(); } }).catch(() => {}); }   // 차트용 응답엔 환율이 없어서 한 번만 따로
     const M = D.manual || {}, raw = M.raw || {}, R = raw.rules || {};
     ALLTR = raw.trades || []; DAILY = raw.daily || {};
     TRADES = ALLTR.filter(t => t.sym === SYM && t.t && t.pnl != null);
