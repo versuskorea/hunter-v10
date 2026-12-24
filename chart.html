@@ -60,6 +60,7 @@ pre{white-space:pre-wrap;font-size:10px;color:var(--dim);padding:6px 0 0}
 const $ = s => document.querySelector(s);
 const Q = new URLSearchParams(location.search);
 const K = (Q.get('k') === 'pit' ? 'hand' : Q.get('k')) || 'wave';
+if (K === 'hand') location.replace('hand.html' + (Q.get('s') ? '?s=' + encodeURIComponent(Q.get('s')) : ''));   // 12/24 손 주문은 실시간 차트(hand.html)로
 const pin = (() => { try { return localStorage.getItem('dashPin') || sessionStorage.getItem('dashPin') || ''; } catch { return ''; } })();
 const TABS = [['wave', '🌊 웨이브'], ['bo', '🚀 계좌2 돌파'], ['night', '🌙 밤 돌파'], ['sniper', '🎯 스나이퍼'], ['hand', '✋ 손 주문'], ['race', '🏁 레이스'], ['feed', '📜 활동']];
 $('#tabs').innerHTML = TABS.map(([k, t]) => `<a href="?k=${k}" class="${k === K ? 'on' : ''}">${t}</a>`).join('') + '<a href="mnq.html">📈 MNQ</a>';
