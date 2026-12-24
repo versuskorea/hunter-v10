@@ -194,20 +194,23 @@ function agg(raw) {
 async function getJ(u, h) { const r = await fetch(u, { headers: h || {}, cache: 'no-store' }); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; }
 
 // 체결 표시: ▼ 매도(초록 이익 · 빨강 손실), ▲ 매수(진입가와 가장 가까운 봉, 시각 기록이 없어서 추정)
-let TRADES = [];
+let TRADES = [], BUYS = [];
+const kindOf = x => /^절반 손절/.test(x.why) ? '절반손절' : /^절반/.test(x.why) ? '절반익절' : /^본전/.test(x.why) ? '본전' : /익절|TP/i.test(x.why) ? '익절' : /손절|SL|STOP/i.test(x.why) ? (x.pnl >= 0 ? '본전' : '손절') : /EOD|정리|종가/.test(x.why) ? '마감정리' : '매도';
 function marks() {
   const mk = [], step = TF * 60, have = new Set(BARS.map(b => b.time));
   const bt = ms => Math.floor(ms / 1000 / step) * step + KST;
-  const ins = new Map();
+  const ins = new Map(), got = new Set();
+  // 실제 매수 체결 시각 (12/24부터 기록)
+  for (const b of BUYS) { const tm = bt(b.t); if (!have.has(tm)) continue; got.add(Math.round(b.px * 100)); mk.push({ time: tm, position: 'belowBar', color: '#facc15', shape: 'arrowUp', size: 1.4, text: '매수 ' + fmt(b.px) }); }
   for (const t of TRADES) {
     const tm = bt(t.t); if (!have.has(tm)) continue;
-    mk.push({ time: tm, position: 'aboveBar', color: t.pnl >= 0 ? '#22c55e' : '#ef4444', shape: 'arrowDown', text: '' });
-    if (t.ref > 0 && !ins.has(t.ref)) ins.set(t.ref, tm);
+    mk.push({ time: tm, position: 'aboveBar', color: t.pnl >= 0 ? '#22c55e' : '#ef4444', shape: 'arrowDown', size: 1.4, text: kindOf(t) + ' ' + usd(t.pnl) });
+    if (t.ref > 0 && !ins.has(t.ref) && ![...got].some(p => Math.abs(p - t.ref * 100) < 2)) ins.set(t.ref, tm);
   }
-  for (const [ref, t1] of ins) {
+  for (const [ref, t1] of ins) {   // 예전 기록: 매수 시각이 없어서 진입가에 가장 가까운 봉으로 추정
     let best = null, bd = Infinity;
     for (const b of BARS) { if (b.time > t1) break; if (b.time >= t1 - 4 * 3600 && b.low <= ref && b.high >= ref) { const d = t1 - b.time; if (d < bd) { bd = d; best = b.time; } } }
-    if (best != null) mk.push({ time: best, position: 'belowBar', color: '#facc15', shape: 'arrowUp', text: '' });
+    if (best != null) mk.push({ time: best, position: 'belowBar', color: '#facc15', shape: 'arrowUp', size: 1.4, text: '매수 ' + fmt(ref) });
   }
   mk.sort((a, b) => a.time - b.time);
   return mk;
@@ -318,6 +321,7 @@ async function loadState() {
     ALLTR = raw.trades || []; DAILY = raw.daily || {};
     if (!PIT_BUSY) { LINES = (M.lines || []).slice(); PIT_R = R; oLines(); }
     TRADES = ALLTR.filter(t => t.sym === SYM && t.t && t.pnl != null);
+    BUYS = (raw.buys || []).filter(b => b.sym === SYM && b.t);
     const rules = Object.entries(R).filter(([k]) => new RegExp('^\\s*' + SYM + '\\b', 'i').test(k));
     plines.forEach(l => cs.removePriceLine(l)); plines = []; PLAB = []; const txt = [];
     for (const [k, st] of rules) {
