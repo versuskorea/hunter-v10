@@ -1,0 +1,47 @@
+name: Luk data (daily OHLCV for backtest)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download daily bars from Yahoo
+        run: |
+          mkdir -p out
+          python3 - <<'PY'
+          import json, time, urllib.request, gzip
+          syms = """AAPL MSFT NVDA AMZN META GOOGL GOOG AVGO TSLA COST NFLX AMD PEP ADBE CSCO TMUS LIN INTU QCOM TXN AMAT ISRG CMCSA HON BKNG AMGN VRTX PANW ADP SBUX GILD MU ADI LRCX MELI REGN KLAC MDLZ SNPS CDNS INTC PYPL CRWD CTAS MAR ORLY ABNB CEG MRVL CSX FTNT WDAY ADSK DASH ROP NXPI PCAR CHTR AEP TTD MNST CPRT PAYX FAST ROST KDP ODFL EA BKR VRSK KHC CTSH GEHC EXC XEL LULU DDOG CCEP IDXX FANG TEAM ZS ANSS CSGP ON MCHP BIIB CDW DXCM TTWO GFS WBD ARM MDB SMCI ILMN AZN ASML PDD APP PLTR MSTR AXON SHOP COIN HOOD RBLX NET SNOW CRWV ANET LSCC S RKLB IONQ OKLO SMR VST NBIS ALAB CRDO HIMS SOFI AFRM UPST CVNA DUOL TOST CELH ELF ENPH FSLR SEDG ROKU ZM DOCU OKTA TWLO U PATH SOXL TQQQ QQQ SPY SMH""".split()
+          ok = []
+          for s in syms:
+              url = f"https://query2.finance.yahoo.com/v8/finance/chart/{s}?period1=1388534400&period2=9999999999&interval=1d&events=split%2Cdiv&includeAdjustedClose=true"
+              for att in range(3):
+                  try:
+                      req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+                      j = json.load(urllib.request.urlopen(req, timeout=30))
+                      r = j["chart"]["result"][0]
+                      q = r["indicators"]["quote"][0]
+                      adj = r["indicators"].get("adjclose", [{}])[0].get("adjclose") or q["close"]
+                      rows = []
+                      for i, t in enumerate(r["timestamp"]):
+                          o, h, l, c, v, a = q["open"][i], q["high"][i], q["low"][i], q["close"][i], q["volume"][i], adj[i]
+                          if None in (o, h, l, c) or not c: continue
+                          f = a / c if a else 1.0   # 분할·배당 반영 비율로 OHLC 보정
+                          rows.append(f"{time.strftime('%Y-%m-%d', time.gmtime(t))},{o*f:.4f},{h*f:.4f},{l*f:.4f},{a:.4f},{int(v or 0)}")
+                      with gzip.open(f"out/{s}.csv.gz", "wt") as fh: fh.write("\n".join(rows))
+                      ok.append(s); break
+                  except Exception as e:
+                      print(s, att, e); time.sleep(2)
+              time.sleep(0.3)
+          print("ok", len(ok), "of", len(syms))
+          open("out/_ok.txt", "w").write(" ".join(ok))
+          PY
+      - name: Push to data branch
+        run: |
+          cd out
+          git init -q -b luk-data
+          git config user.name "luk-bot"; git config user.email "luk-bot@users.noreply.github.com"
+          git add -A && git commit -qm "luk daily data [skip ci]"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" luk-data
