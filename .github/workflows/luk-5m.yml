@@ -71,7 +71,7 @@ jobs:
                   print(f"{sym}: {len(rows):,} bars", flush=True)
               except Exception as e:
                   print(sym, "FAILED", e, flush=True)
-          with ThreadPoolExecutor(4) as ex: list(ex.map(one, syms))
+          with ThreadPoolExecutor(14) as ex: list(ex.map(one, syms))
           print("ok", len(ok), "of", len(syms))
           open("out/_ok.txt", "w").write(" ".join(ok))
           PY
