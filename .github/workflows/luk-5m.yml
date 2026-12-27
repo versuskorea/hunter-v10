@@ -39,8 +39,10 @@ jobs:
                   except Exception as e:
                       print("err", e, flush=True); time.sleep(5 * (k + 1))
               raise RuntimeError("fail")
+          import threading
+          from concurrent.futures import ThreadPoolExecutor
           ok = []
-          for sym in syms:
+          def one(sym):
               try:
                   rows, tok = [], None
                   while True:
@@ -54,7 +56,6 @@ jobs:
                           if 570 <= m < 960:
                               rows.append(f"{t:%Y-%m-%d %H:%M},{b['o']},{b['h']},{b['l']},{b['c']},{b['v']}")
                       tok = d.get("next_page_token")
-                      time.sleep(0.35)
                       if not tok: break
                   if rows:
                       with gzip.open(f"out/{sym}.csv.gz", "wt") as fh: fh.write("t,o,h,l,c,v\n" + "\n".join(rows))
@@ -62,6 +63,7 @@ jobs:
                   print(f"{sym}: {len(rows):,} bars", flush=True)
               except Exception as e:
                   print(sym, "FAILED", e, flush=True)
+          with ThreadPoolExecutor(6) as ex: list(ex.map(one, syms))
           print("ok", len(ok), "of", len(syms))
           open("out/_ok.txt", "w").write(" ".join(ok))
           PY
