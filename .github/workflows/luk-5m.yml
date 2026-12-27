@@ -27,15 +27,23 @@ jobs:
           START = os.getenv("START") or "2016-01-01"
           ET = ZoneInfo("America/New_York")
           syms = """AAPL MSFT NVDA AMZN META GOOGL AVGO TSLA COST NFLX AMD PEP ADBE CSCO TMUS LIN INTU QCOM TXN AMAT ISRG CMCSA HON BKNG AMGN VRTX PANW ADP SBUX GILD MU ADI LRCX MELI REGN KLAC MDLZ SNPS CDNS INTC PYPL CRWD CTAS MAR ORLY ABNB CEG MRVL CSX FTNT WDAY ADSK DASH ROP NXPI PCAR CHTR AEP TTD MNST CPRT PAYX FAST ROST KDP ODFL EA BKR VRSK KHC CTSH GEHC EXC XEL LULU DDOG CCEP IDXX FANG TEAM ZS ANSS CSGP ON MCHP BIIB CDW DXCM TTWO GFS WBD ARM MDB SMCI ILMN AZN ASML PDD APP PLTR MSTR AXON SHOP COIN HOOD RBLX NET SNOW CRWV ANET LSCC S RKLB IONQ OKLO SMR VST NBIS ALAB CRDO HIMS SOFI AFRM UPST CVNA DUOL TOST CELH ELF ENPH FSLR SEDG ROKU ZM DOCU OKTA TWLO U PATH SOXL TQQQ QQQ SPY SMH IWM SNDK OPEN QS BE MP HL LITE TSEM CIEN STX WDC SATS CCJ SYM IREN LEU WULF JOBY GLXY TEM BBAI FUTU PL AMPX NVDL""".split()
+          import threading
+          LOCK = threading.Lock(); NEXT = [0.0]
+          def pace():
+              with LOCK:
+                  now = time.time(); w = NEXT[0] - now
+                  NEXT[0] = max(now, NEXT[0]) + 0.33
+              if w > 0: time.sleep(w)
           def get(url):
-              for k in range(6):
+              for k in range(8):
+                  pace()
                   try:
                       req = urllib.request.Request(url, headers={"APCA-API-KEY-ID": KEY, "APCA-API-SECRET-KEY": SEC})
                       with urllib.request.urlopen(req, timeout=60) as r: return json.loads(r.read())
                   except urllib.error.HTTPError as e:
-                      print("HTTP", e.code, e.read()[:200], flush=True)
+                      print("HTTP", e.code, flush=True)
                       if e.code in (401, 403): raise
-                      time.sleep(5 * (k + 1))
+                      time.sleep(15)
                   except Exception as e:
                       print("err", e, flush=True); time.sleep(5 * (k + 1))
               raise RuntimeError("fail")
@@ -63,7 +71,7 @@ jobs:
                   print(f"{sym}: {len(rows):,} bars", flush=True)
               except Exception as e:
                   print(sym, "FAILED", e, flush=True)
-          with ThreadPoolExecutor(6) as ex: list(ex.map(one, syms))
+          with ThreadPoolExecutor(4) as ex: list(ex.map(one, syms))
           print("ok", len(ok), "of", len(syms))
           open("out/_ok.txt", "w").write(" ".join(ok))
           PY
