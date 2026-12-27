@@ -1,0 +1,74 @@
+name: Luk 5m (intraday bars for pullback backtest)
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: '시작일'
+        default: '2016-01-01'
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Download 5-min bars from Alpaca (regular hours)
+        env:
+          ALPACA_KEY:    ${{ secrets.ALPACA_KEY }}
+          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET }}
+          START: ${{ inputs.start }}
+        run: |
+          mkdir -p out
+          python3 - <<'PY'
+          import os, gzip, json, time, urllib.request, urllib.parse
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          KEY, SEC = os.environ["ALPACA_KEY"], os.environ["ALPACA_SECRET"]
+          START = os.getenv("START") or "2016-01-01"
+          ET = ZoneInfo("America/New_York")
+          syms = """AAPL MSFT NVDA AMZN META GOOGL AVGO TSLA COST NFLX AMD PEP ADBE CSCO TMUS LIN INTU QCOM TXN AMAT ISRG CMCSA HON BKNG AMGN VRTX PANW ADP SBUX GILD MU ADI LRCX MELI REGN KLAC MDLZ SNPS CDNS INTC PYPL CRWD CTAS MAR ORLY ABNB CEG MRVL CSX FTNT WDAY ADSK DASH ROP NXPI PCAR CHTR AEP TTD MNST CPRT PAYX FAST ROST KDP ODFL EA BKR VRSK KHC CTSH GEHC EXC XEL LULU DDOG CCEP IDXX FANG TEAM ZS ANSS CSGP ON MCHP BIIB CDW DXCM TTWO GFS WBD ARM MDB SMCI ILMN AZN ASML PDD APP PLTR MSTR AXON SHOP COIN HOOD RBLX NET SNOW CRWV ANET LSCC S RKLB IONQ OKLO SMR VST NBIS ALAB CRDO HIMS SOFI AFRM UPST CVNA DUOL TOST CELH ELF ENPH FSLR SEDG ROKU ZM DOCU OKTA TWLO U PATH SOXL TQQQ QQQ SPY SMH IWM SNDK OPEN QS BE MP HL LITE TSEM CIEN STX WDC SATS CCJ SYM IREN LEU WULF JOBY GLXY TEM BBAI FUTU PL AMPX NVDL""".split()
+          def get(url):
+              for k in range(6):
+                  try:
+                      req = urllib.request.Request(url, headers={"APCA-API-KEY-ID": KEY, "APCA-API-SECRET-KEY": SEC})
+                      with urllib.request.urlopen(req, timeout=60) as r: return json.loads(r.read())
+                  except urllib.error.HTTPError as e:
+                      print("HTTP", e.code, e.read()[:200], flush=True)
+                      if e.code in (401, 403): raise
+                      time.sleep(5 * (k + 1))
+                  except Exception as e:
+                      print("err", e, flush=True); time.sleep(5 * (k + 1))
+              raise RuntimeError("fail")
+          ok = []
+          for sym in syms:
+              try:
+                  rows, tok = [], None
+                  while True:
+                      q = {"timeframe": "5Min", "start": f"{START}T00:00:00Z", "limit": "10000",
+                           "adjustment": "all", "feed": "sip", "sort": "asc"}
+                      if tok: q["page_token"] = tok
+                      d = get(f"https://data.alpaca.markets/v2/stocks/{sym}/bars?" + urllib.parse.urlencode(q))
+                      for b in d.get("bars") or []:
+                          t = datetime.fromisoformat(b["t"].replace("Z", "+00:00")).astimezone(ET)
+                          m = t.hour * 60 + t.minute
+                          if 570 <= m < 960:
+                              rows.append(f"{t:%Y-%m-%d %H:%M},{b['o']},{b['h']},{b['l']},{b['c']},{b['v']}")
+                      tok = d.get("next_page_token")
+                      time.sleep(0.35)
+                      if not tok: break
+                  if rows:
+                      with gzip.open(f"out/{sym}.csv.gz", "wt") as fh: fh.write("t,o,h,l,c,v\n" + "\n".join(rows))
+                      ok.append(sym)
+                  print(f"{sym}: {len(rows):,} bars", flush=True)
+              except Exception as e:
+                  print(sym, "FAILED", e, flush=True)
+          print("ok", len(ok), "of", len(syms))
+          open("out/_ok.txt", "w").write(" ".join(ok))
+          PY
+      - name: Push to luk-5m branch (main, data untouched)
+        run: |
+          cd out
+          git init -q -b luk-5m
+          git config user.name "luk-bot"; git config user.email "luk-bot@users.noreply.github.com"
+          git add -A && git commit -qm "luk 5m data [skip ci]"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" luk-5m
