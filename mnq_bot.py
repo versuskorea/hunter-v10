@@ -45,7 +45,7 @@ def _flag(name, default="0"):
     v = (os.getenv(name) or default).strip().lower()
     return v in ("1", "true", "yes", "y", "on")
 
-BOT_VER    = "v6.0"
+BOT_VER    = "v6.1"
 MODE       = os.getenv("MODE", "PAPER").strip().upper()
 QTY        = int(os.getenv("QTY", "1"))        # 티어당 계약수
 TIERS      = int(os.getenv("TIERS", "3"))      # 최대 티어
@@ -107,7 +107,33 @@ def log(*a):
     ts = datetime.now(timezone(timedelta(hours=9))).strftime("%m-%d %H:%M")
     print(f"[{ts}]", *a, flush=True)
 
+# v6.1 한투 API 문제(신청·결제 만료, 키 오류, 서버 무응답)를 모아 두었다가 첫 알림 앞에 따로 보낸다
+_KIS_ISSUES = {"sub": [], "auth": [], "down": [], "sent": False}
+_SUB_PAT = re.compile(r"EGW00550|신청|미신청|만료|구독|권한|이용.*불가|미등록|subscri", re.I)
+
+def _kis_note(code, msg):
+    t = f"{code} {msg}".strip()[:120]
+    if code == "TIMEOUT": _KIS_ISSUES["down"].append(t)
+    elif _SUB_PAT.search(t): _KIS_ISSUES["sub"].append(t)
+    elif re.search(r"토큰|token|EGW0010|EGW0012|appkey|appsecret", t, re.I): _KIS_ISSUES["auth"].append(t)
+
+def _kis_alert_text():
+    a = []
+    if _KIS_ISSUES["sub"]:
+        a.append("🚨 <b>한투 API 신청·결제 문제 의심</b>\n" + _KIS_ISSUES["sub"][0]
+                 + "\n→ 한투에서 해외선물 CME 시세 신청(월 이용료) 기간·결제 확인")
+    if _KIS_ISSUES["auth"]:
+        a.append("🚨 <b>한투 API 키·토큰 오류</b>\n" + _KIS_ISSUES["auth"][0])
+    if _KIS_ISSUES["down"] and not a:
+        a.append(f"⚠️ <b>한투 서버 응답 없음</b> (시간 초과 {len(_KIS_ISSUES['down'])}번) — 결제 문제는 아님, 한투 장애·점검 가능성")
+    return "\n\n".join(a)
+
 def notify(msg):
+    if not _KIS_ISSUES["sent"]:
+        _al = _kis_alert_text()
+        if _al:
+            _KIS_ISSUES["sent"] = True
+            notify(_al)
     log(msg.replace("\n", " | "))
     if TG_TOKEN and TG_CHAT:
         try:
@@ -421,7 +447,9 @@ def _open_retry(req, tries=4, timeout=15):
         except urllib.error.HTTPError:
             raise
         except Exception as e:
-            if k == tries - 1: raise
+            if k == tries - 1:
+                _kis_note("TIMEOUT", str(e)[:80])
+                raise
             log(f"한투 연결 재시도 {k+1}/{tries-1}: {str(e)[:60]}")
             time.sleep(3)
 
@@ -438,6 +466,7 @@ def kis_token():
         det = ""
         try: det = e.read().decode("utf-8", "replace")[:300]
         except Exception: pass
+        _kis_note("토큰", f"HTTP {e.code} {det}")
         raise RuntimeError(f"토큰발급 HTTP {e.code} · {det}") from None
     if "access_token" not in d:
         raise RuntimeError(f"토큰발급 실패 · {str(d)[:200]}")
@@ -468,11 +497,14 @@ def _kis_get(path, tr_id, params):
             _d = next((x for x in _d if isinstance(x, dict)), {}) if _d else {}
         if not isinstance(_d, dict):
             _d = {}
+        if _d.get("rt_cd") not in (None, "0"):
+            _kis_note(str(_d.get("msg_cd", "")), str(_d.get("msg1", "")))
         return _d
     except urllib.error.HTTPError as e:
         body = ""
         try: body = e.read().decode("utf-8", "replace")[:300]
         except Exception: pass
+        _kis_note(f"HTTP{e.code}", body)
         raise RuntimeError(f"HTTP {e.code} · {body}") from None
 
 def kis_order(side, qty, symbol_full, price=None):
@@ -1337,6 +1369,14 @@ def main():
                 equity, unreal, _eq_src = float(st["acct_eq"]), 0.0, f"계좌(지난값 {st.get('acct_eq_date','')})"
             lines.append(f"⚠️ 계좌 평가액 조회 실패: {str(e)[:60]}")
     lines.append(f"🏦 자산 기준: {_eq_src}")
+    # v6.1 CME 시세 신청 만료 알림 (연장하면 GitHub 변수 CME_SUB_END 날짜만 바꾸면 됨)
+    try:
+        _end = datetime.strptime(os.getenv("CME_SUB_END", "2027-01-31"), "%Y-%m-%d").date()
+        _dl = (_end - datetime.now(timezone(timedelta(hours=9))).date()).days
+        if _dl <= 7:
+            lines.append(f"📅 <b>한투 CME 시세 신청 {'만료됨' if _dl < 0 else f'만료 D-{_dl}'}</b> ({_end}) — 연장 후 변수 CME_SUB_END 갱신")
+    except Exception:
+        pass
     total_q, want_q, afford_q = plan_contracts(equity, unreal, px)
     total_q0 = total_q
     if dd_on:
