@@ -35,7 +35,7 @@ MNQ 방어모드 자동매매   ·   v5.0  (2026-09-25)
   python mnq_bot.py              # PAPER
   MODE=LIVE python mnq_bot.py    # LIVE
 """
-import os, json, math, sys, time
+import os, json, math, sys, time, re
 from datetime import datetime, timedelta, timezone
 import urllib.request, urllib.parse, urllib.error
 
@@ -45,7 +45,7 @@ def _flag(name, default="0"):
     v = (os.getenv(name) or default).strip().lower()
     return v in ("1", "true", "yes", "y", "on")
 
-BOT_VER    = "v5.8"
+BOT_VER    = "v5.9"
 MODE       = os.getenv("MODE", "PAPER").strip().upper()
 QTY        = int(os.getenv("QTY", "1"))        # 티어당 계약수
 TIERS      = int(os.getenv("TIERS", "3"))      # 최대 티어
@@ -115,7 +115,14 @@ def notify(msg):
             data = urllib.parse.urlencode({
                 "chat_id": TG_CHAT, "text": msg, "parse_mode": "HTML"
             }).encode()
-            urllib.request.urlopen(urllib.request.Request(url, data=data), timeout=10)
+            try:
+                urllib.request.urlopen(urllib.request.Request(url, data=data), timeout=10)
+            except urllib.error.HTTPError as e:
+                if e.code != 400: raise
+                # v5.9 오류 문구의 <urlopen error …> 같은 꺾쇠가 HTML 로 읽혀 400 — 태그 빼고 일반 글로 다시
+                plain = re.sub(r"<[^>]*>", "", msg)
+                data = urllib.parse.urlencode({"chat_id": TG_CHAT, "text": plain}).encode()
+                urllib.request.urlopen(urllib.request.Request(url, data=data), timeout=10)
         except Exception as e:
             log("텔레그램 실패:", e)
 
@@ -153,7 +160,8 @@ EARLY |= {x.strip() for x in (os.getenv("MNQ_EARLY") or "").split(",") if x.stri
 NO_TRADE_DAYS = HOLIDAYS | EARLY
 WAIT_CLOSE = _flag("WAIT_CLOSE", "1")           # 16:00 ET 마감까지 대기 후 즉시 판정
 WAIT_MAX_SEC = int(float(os.getenv("WAIT_MAX_SEC", "420")))   # 최대 대기(초)
-ORDER_DEADLINE = int(float(os.getenv("ORDER_DEADLINE", "5")))  # 16:00 이후 N분 넘으면 주문 취소
+ORDER_DEADLINE = int(float(os.getenv("ORDER_DEADLINE", "5")))
+EXIT_DEADLINE  = int(float(os.getenv("EXIT_DEADLINE", "50")))   # v5.9 재시도 때 청산 주문 허용 (CME 17:00 ET 마감 전)  # 16:00 이후 N분 넘으면 주문 취소
 LATE_STOP  = int(float(os.getenv("LATE_STOP", "90")))   # v5.4 16:00 이후 N분 지나 시작된 실행은 바로 종료
 MIN_GAP    = os.getenv("MIN_GAP", "1").strip() or "1"        # 한투 분봉 간격(분)
 LIVE_CLOSE = _flag("LIVE_CLOSE", "1")   # 분봉이 지연되면 한투 실시간 현재가로 당일 종가 대체
@@ -404,6 +412,19 @@ def get_prices(contract=None):
 # ─────────── 한투 API (LIVE) ───────────
 _token = {"v": None, "exp": 0}
 
+def _open_retry(req, tries=4, timeout=15):
+    """v5.9 한투 조회 — 시간 초과·연결 끊김이면 3초 쉬고 다시 (12/29 전부 timed out 사건). 주문(POST)에는 쓰지 않는다."""
+    for k in range(tries):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.load(r)
+        except urllib.error.HTTPError:
+            raise
+        except Exception as e:
+            if k == tries - 1: raise
+            log(f"한투 연결 재시도 {k+1}/{tries-1}: {str(e)[:60]}")
+            time.sleep(3)
+
 def kis_token():
     if _token["v"] and time.time() < _token["exp"]:
         return _token["v"]
@@ -412,8 +433,7 @@ def kis_token():
     req = urllib.request.Request(KIS_BASE + "/oauth2/tokenP", data=body,
                                  headers={"content-type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            d = json.load(r)
+        d = _open_retry(req)
     except urllib.error.HTTPError as e:
         det = ""
         try: det = e.read().decode("utf-8", "replace")[:300]
@@ -442,8 +462,7 @@ def _kis_get(path, tr_id, params):
         "appkey": KIS_KEY, "appsecret": KIS_SECRET, "tr_id": tr_id,
     })
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            _d = json.load(r)
+        _d = _open_retry(req)
         # 한투가 가끔 최상위를 배열로 준다 — 항상 dict 로 정규화
         if isinstance(_d, list):
             _d = next((x for x in _d if isinstance(x, dict)), {}) if _d else {}
@@ -862,12 +881,16 @@ def sync_from_broker(local_pos):
         return local_pos, None, False                # 일치 — 그대로
 
     if held == 0:
-        # 정산 시간대 등에서 한투가 일시적으로 0을 주는 경우가 있다.
-        # 기록을 지우면 익절·MOC 가 영원히 안 나가므로 경고만 하고 유지한다.
-        if local_q > 0:
-            return local_pos, (f"⚠️ 계좌 0계약 · 봇 {local_q}계약 — 조회 오류 가능성, "
-                               f"기록 유지 (수동 확인 필요)"), False
-        return [], None, False
+        if local_q <= 0:
+            return [], None, False
+        # 정산 시간대 등에서 한투가 일시적으로 0을 줄 수 있어 몇 번 더 확인한다.
+        # v5.9: 계속 0이면 손으로 정리한 것 — 기록을 비운다. 그대로 두면 MOC 매도가 숏을 새로 연다 (12/29).
+        for _ in range(2):
+            time.sleep(4)
+            h2, _a2, _n2 = broker_net()
+            if h2 != 0:
+                return sync_from_broker(local_pos)
+        return [], f"계좌 0계약 (3번 확인) · 봇 {local_q}계약 → 손으로 정리한 것으로 보고 기록 비움", False
 
     if held < local_q:
         # 실제가 적음 → 오래된 것부터 줄임
@@ -1238,10 +1261,13 @@ def main():
                 st["positions"] = pos
                 st["step"] = len(pos)
         except Exception as e:
-            lines.append(f"⚠️ 잔고 조회 실패: {str(e)[:40]}")
+            lines.append(f"⚠️ 잔고 조회 실패: {str(e)[:40]} — 계좌를 모르면 주문 안 함, 다음 실행에서 다시")
+            _block = True
     if _block:
-        lines.append("⛔ <b>오늘 봇 주문 없음</b> — 계좌 정리 후 다음 판정부터 정상")
+        lines.append("⛔ <b>이번 실행 주문 없음</b> — 계좌 확인 후 다음 실행에서 다시")
         notify("\n".join(lines))
+        st["retry"] = today          # v5.9 다음 실행이 늦어도 청산은 내게
+        save_state(st)
         return
 
     # ── 조건 판정 (종가 기준) → 충족분만 시장가 주문 ──
@@ -1455,7 +1481,12 @@ def main():
     # 종가 직후에만 체결해야 백테와 맞는다. 지연되면 주문을 포기한다.
     _now = et_now()
     _late = (_now.hour*60 + _now.minute) - 16*60
-    if orders and not FORCE_RUN and _late > ORDER_DEADLINE:
+    if orders and not FORCE_RUN and _late > ORDER_DEADLINE and st.get("retry") == today and _late <= EXIT_DEADLINE:
+        # v5.9 앞 실행에서 주문·잔고 조회가 실패해 다시 도는 중 — 청산만 늦게라도 내고 매수는 건너뜀
+        _skipb = [o for o in plan if o[0] == "BUY" and o[1]]
+        plan = [o for o in plan if o[0] != "BUY" or not o[1]]
+        lines.append(f"\n🔁 <b>재시도</b> {_now:%H:%M} ET — 청산만 주문" + (" (매수는 마감 지나 건너뜀)" if _skipb else ""))
+    elif orders and not FORCE_RUN and _late > ORDER_DEADLINE:
         lines.append(f"\n⛔ <b>주문 취소</b> — {_now:%H:%M} ET "
                      f"(마감 {ORDER_DEADLINE}분 초과) · 종가 괴리로 실제 주문 스킵")
         # v5.3: 상쇄분은 주문이 필요 없으므로 늦어도 장부에는 반영한다 (같은 종가 익절·재진입 = 백테와 동일)
@@ -1562,7 +1593,13 @@ def main():
         # ★ 복리의 핵심 — 실현손익을 반영해 자산을 갱신한다.
         #    이게 없으면 equity 가 TOTAL_PAID 에 고정돼 want 가 영원히 TIERS 다.
         st["equity"] = TOTAL_PAID + st.get("realized", 0.0) + intra_feed()
-        st["last_date"] = today
+        if any(r.startswith("❌") for r in results):
+            # v5.9 주문 실패 → 오늘을 끝난 것으로 적지 않는다. 다음 실행(06:08·06:12 KST)이 잔고를 다시 보고 청산을 다시 낸다
+            st["retry"] = today
+            notify(f"🔁 주문 실패분은 다음 실행에서 다시 시도 (청산은 16:{EXIT_DEADLINE:02d} ET 까지)")
+        else:
+            st["last_date"] = today
+            st.pop("retry", None)
         st["contract"] = CONTRACT if pos else None
         st["cfg"] = {"buy_pct": BUY_PCT, "sell_pct": SELL_PCT, "hold": HOLD_DAYS,
                      "tiers": TIERS, "per": PER_CONTRACT/1e4, "lev": SIZE_LEV, "lad": LAD_ORDER,
