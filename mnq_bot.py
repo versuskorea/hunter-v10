@@ -1371,7 +1371,7 @@ def main():
     lines.append(f"🏦 자산 기준: {_eq_src}")
     # v6.1 CME 시세 신청 만료 알림 (연장하면 GitHub 변수 CME_SUB_END 날짜만 바꾸면 됨)
     try:
-        _end = datetime.strptime(os.getenv("CME_SUB_END", "2027-01-31"), "%Y-%m-%d").date()
+        _end = datetime.strptime(os.getenv("CME_SUB_END", "2027-01-12"), "%Y-%m-%d").date()
         _dl = (_end - datetime.now(timezone(timedelta(hours=9))).date()).days
         if _dl <= 7:
             lines.append(f"📅 <b>한투 CME 시세 신청 {'만료됨' if _dl < 0 else f'만료 D-{_dl}'}</b> ({_end}) — 연장 후 변수 CME_SUB_END 갱신")
