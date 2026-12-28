@@ -45,7 +45,7 @@ def _flag(name, default="0"):
     v = (os.getenv(name) or default).strip().lower()
     return v in ("1", "true", "yes", "y", "on")
 
-BOT_VER    = "v5.9"
+BOT_VER    = "v6.0"
 MODE       = os.getenv("MODE", "PAPER").strip().upper()
 QTY        = int(os.getenv("QTY", "1"))        # 티어당 계약수
 TIERS      = int(os.getenv("TIERS", "3"))      # 최대 티어
@@ -917,6 +917,30 @@ def kis_deposit():
         "CRCY_CD": "USD", "INQR_DT": datetime.now().strftime("%Y%m%d"),
     })
 
+ACCT_EQ = os.getenv("ACCT_EQ", "1") not in ("0", "", "false")   # v6.0 계약수 자산 = 한투 계좌 실제 평가액
+
+def acct_equity():
+    """v6.0 한투 해외선물 계좌 총평가(USD) → 원화. 실패하면 예외.
+       반환: (원화 자산, 달러, 쓴 필드)"""
+    r = kis_deposit()
+    if r.get("rt_cd") != "0":
+        raise RuntimeError(r.get("msg1", "예수금 조회 실패"))
+    rows = r.get("output") or r.get("output1") or r.get("output2") or {}
+    if isinstance(rows, list):
+        rows = next((x for x in rows if isinstance(x, dict) and str(x.get("crcy_cd", "USD")).upper() in ("USD", "")), rows[0] if rows else {})
+    def num(k):
+        try: return float(str(rows.get(k, "")).replace(",", ""))
+        except ValueError: return None
+    for k in ("fm_tot_asst_evlu_amt", "tot_asst_evlu_amt", "fm_tot_asst_amt", "tot_evlu_amt", "fm_prsm_tot_asst_amt"):
+        v = num(k)
+        if v and v > 0:
+            return v * FX, v, k
+    dn = num("fm_dnca_rmnd") or num("dnca_rmnd") or num("fm_tot_dncl_amt")
+    if dn and dn > 0:
+        pl = num("fm_fuop_evlu_pfls_amt") or num("fm_evlu_pfls_amt") or 0.0
+        return (dn + pl) * FX, dn + pl, "fm_dnca_rmnd+평가손익"
+    raise RuntimeError("평가액 필드 없음: " + ",".join(sorted(rows.keys()))[:200])
+
 def third_friday(y, m):
     cnt = 0
     for d in range(1, 32):
@@ -1298,6 +1322,21 @@ def main():
     equity = TOTAL_PAID + st.get("realized", 0.0) + intra_feed()   # 웨이브 누적 수익의 INTRA_FEED만큼 반영
     held   = sum(x["qty"] for x in pos)
     unreal = sum((px - x["entry"]) * MULT * x["qty"] * FX for x in pos)
+    # v6.0 계좌 실제 평가액(평가손익·웨이브·수동매매·입금 모두 들어 있음)으로 계약수를 정한다. TOTAL_PAID 갱신 필요 없음
+    _eq_src = "장부"
+    if ACCT_EQ and MODE == "LIVE" and KIS_KEY and KIS_SECRET:
+        try:
+            _ae, _usd, _fld = acct_equity()
+            if _ae < equity * 0.3 or _ae > equity * 3 + 5e7:
+                lines.append(f"⚠️ 계좌 평가액 {_ae/1e4:,.0f}만이 장부 {equity/1e4:,.0f}만과 너무 달라 장부 사용 ({_fld})")
+            else:
+                equity, unreal, _eq_src = _ae, 0.0, f"계좌 ${_usd:,.0f}"
+                st["acct_eq"] = round(_ae); st["acct_eq_date"] = today
+        except Exception as e:
+            if st.get("acct_eq"):
+                equity, unreal, _eq_src = float(st["acct_eq"]), 0.0, f"계좌(지난값 {st.get('acct_eq_date','')})"
+            lines.append(f"⚠️ 계좌 평가액 조회 실패: {str(e)[:60]}")
+    lines.append(f"🏦 자산 기준: {_eq_src}")
     total_q, want_q, afford_q = plan_contracts(equity, unreal, px)
     total_q0 = total_q
     if dd_on:
@@ -1474,7 +1513,7 @@ def main():
                   f"증거금 ${held*MARGIN_USD:,.0f}"]
 
     # 매달 1일 납입 리마인더
-    if datetime.now(timezone(timedelta(hours=9))).day <= 3:
+    if datetime.now(timezone(timedelta(hours=9))).day <= 3 and not ACCT_EQ:
         lines.append(f"\n💰 <i>이번 달 납입했으면 TOTAL_PAID 갱신 (현재 {TOTAL_PAID/1e4:,.0f}만)</i>")
 
     # ── 주문 마감 시각 검사 ──
@@ -1592,7 +1631,7 @@ def main():
         st["step"] = 0 if not pos else step + (1 if any(o[0]=="BUY" for o in orders) else 0)
         # ★ 복리의 핵심 — 실현손익을 반영해 자산을 갱신한다.
         #    이게 없으면 equity 가 TOTAL_PAID 에 고정돼 want 가 영원히 TIERS 다.
-        st["equity"] = TOTAL_PAID + st.get("realized", 0.0) + intra_feed()
+        st["equity"] = st["acct_eq"] if (ACCT_EQ and st.get("acct_eq_date") == today) else TOTAL_PAID + st.get("realized", 0.0) + intra_feed()
         if any(r.startswith("❌") for r in results):
             # v5.9 주문 실패 → 오늘을 끝난 것으로 적지 않는다. 다음 실행(06:08·06:12 KST)이 잔고를 다시 보고 청산을 다시 낸다
             st["retry"] = today
