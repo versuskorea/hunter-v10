@@ -513,10 +513,11 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
   // 3-9) 손절 빠른 확인: 손절가가 걸린 보유 규칙이 있으면 이번 실행 동안 몇 초마다 현재가를 보고, 손절가 아래면 바로 판다
   if (!paper && sessionOn && fastSec > 0) {
     const slOf = (r, st) => st.slPx ?? (r.sl && r.sl.k === 'abs' ? r.sl.v : null);
-    const watch = () => rules.filter(r => { const st = S.rules[r.key]; return st && st.st === 'hold' && !st.ord && slOf(r, st) && !(r.rth && clk.session !== 'regular'); });
+    const tpOf = (r, st) => st.tpPx ?? (r.tp && r.tp.k === 'abs' ? r.tp.v : null);
+    const watch = () => rules.filter(r => { const st = S.rules[r.key]; return st && st.st === 'hold' && !st.ord && (slOf(r, st) || tpOf(r, st) || (r.half && st.halfPx && !st.halfDone)) && !(r.rth && clk.session !== 'regular'); });   // 12/29 익절·절반 익절도 2초마다
     // 방금 낸 주문도 몇 초마다 체결 조회 → 다 체결되면 바로 다시 돌려 반영 (다음 분까지 안 기다림, 12/14)
     const pend = () => Object.values(S.rules).filter(st => st.ord && !st.ord.paper && st.ord.no && st.ord.kind !== 'MOC');
-    const until = now.getTime() + 36000;
+    const until = now.getTime() + 42000;
     let chkAt = Date.now();
     while ((watch().length || pend().length) && Date.now() + fastSec * 1000 < until) {
       await new Promise(res => setTimeout(res, fastSec * 1000));
@@ -536,6 +537,26 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
         const st = S.rules[r.key], sl = slOf(r, st);
         let p; try { p = await broker.price(r.sym, clk.session); } catch { continue; }
         if (!(p > 0)) continue;
+        // 12/29 익절·절반 익절도 빠른 확인 (전엔 1분에 한 번)
+        const tp = tpOf(r, st), tpHit = !!(tp && p >= tp), hfHit = !tpHit && !!(r.half && st.halfPx && !st.halfDone && p >= st.halfPx);
+        if (tpHit || hfHit) {
+          const h = (await getHold())[r.sym];
+          const left = Math.min((st.bought || 0) - (st.sold || 0), h ? h.sellable : 0);
+          const qty = tpHit ? left : (left >= 2 ? Math.floor(left / 2) : left);
+          if (qty <= 0) continue;
+          const lim = tick(p * (1 - slip));
+          const why = tpHit ? `익절 ${p} ≥ ${tp} (${fastSec}초 확인)` : `절반 매도 +${r.half}R ${p} ≥ ${st.halfPx} (${fastSec}초 확인)`;
+          try {
+            const res = await broker.order('SELL', r.sym, qty, 'LIMIT', lim);
+            st.ord = { side: 'SELL', qty, kind: 'LIMIT', px: lim, why, at: Date.now(), base: h ? h.qty : 0, counted: 0, want: (st.bought || 0) + qty, sigId: null, no: res.no, cls: res.cls, date: null, half: !tpHit, hsl: false };
+            if (tpHit) st.exiting = '익절';
+            st.st = 'selling';
+            say.push(`📤 ${r.sym} ${tpHit ? '익절' : '절반 익절'} ${qty}주 지정가 ${fmt(lim)}  현재 ${fmt(p)} · ${why} · ${clk.session} · #${res.no}`);
+            await saveVar('MANUAL_STATE', JSON.stringify(S));
+          } catch (e) { say.push(`❌ ${r.sym} 익절 주문 실패 ${e.message}`); }
+          continue;
+        }
+        if (!sl) continue;
         const hs = p > sl && r.hsl && st.hslPx && !st.halfDone && p <= st.hslPx;   // 절반 손절 −xR (12/15)
         if (p > sl && !hs) continue;
         const h = (await getHold())[r.sym];
