@@ -45,7 +45,7 @@ def _flag(name, default="0"):
     v = (os.getenv(name) or default).strip().lower()
     return v in ("1", "true", "yes", "y", "on")
 
-BOT_VER    = "v6.1"
+BOT_VER    = "v6.2"
 MODE       = os.getenv("MODE", "PAPER").strip().upper()
 QTY        = int(os.getenv("QTY", "1"))        # 티어당 계약수
 TIERS      = int(os.getenv("TIERS", "3"))      # 최대 티어
@@ -246,7 +246,7 @@ def fetch_1600(symbol="NQ=F", days=12, interval=None):
     if interval is None:
         return fetch_1600(symbol, days, "1m")   # 1분봉 전용
     end = (et_now() + timedelta(days=1)).strftime("%Y-%m-%d")
-    lookback = 6                                    # 야후 1분봉은 최근 5일만 제공
+    lookback = 6 if interval == "1m" else 14       # 야후 1분봉은 최근 5일만 제공, 5분봉은 더 길게
     start = (et_now() - timedelta(days=lookback)).strftime("%Y-%m-%d")
     url = (f"{HUNTER_API}/api/history?symbol={urllib.parse.quote(symbol)}"
            f"&start={start}&end={end}&interval={interval}&_={int(time.time())}")
@@ -266,10 +266,12 @@ def fetch_1600(symbol="NQ=F", days=12, interval=None):
         if day not in by_day or mins > by_day[day][0]:
             by_day[day] = (mins, float(b["close"]))
     globals()["_LAST_BAR_MIN"] = by_day[max(by_day)][0] if by_day else None
+    if interval == "5m" and globals()["_LAST_BAR_MIN"] == 15*60 + 55:
+        globals()["_LAST_BAR_MIN"] = 15*60 + 59     # v6.2 5분봉은 15:55 봉 종가가 16:00 ET 가격
     globals()["_BAR_IV"] = interval
     out = [(k, v[1]) for k, v in sorted(by_day.items())]
     if len(out) < 4:
-        raise RuntimeError("1분봉 부족")
+        raise RuntimeError(f"{interval} 분봉 부족")
     return out
 
 def fetch_yahoo(symbol="NQ=F", days=40):
@@ -373,64 +375,27 @@ def get_prices(contract=None):
                 errs.append(f"KIS분봉: {str(e)[:150]}")
         # 한투 일봉은 17:00 ET 정산가라 05:00 기준과 어긋남 → 폴백에서 제외
 
-    # 0-A) 거래 월물과 동일한 심볼 우선 (롤오버 갭 원천 차단)
-    if USE_CONTRACT_SYM:
-        for sym in contract_symbols(contract):
-            try:
-                b = fetch_1600(sym) if CLOSE_1600 else drop_intraday(fetch_hunter(sym))
-                if len(b) >= 3 and b[-1][1] > 5000:
-                    tag = f"{sym}{' 16:00ET' if CLOSE_1600 else ''}"
-                    return b[-1][1], b[-2][1], b[-3][1], b[-1][0], tag, [x[1] for x in b]
-            except Exception as e:
-                errs.append(f"{sym}: {str(e)[:30]}")
-
-    # 0-B) 만기 없는 지수 (폴백)
+    # v6.2 폴백도 전부 선물만 쓴다 (지수·QQQ 는 선물과 0.5~1% 벌어져 공격·방어 선이 틀어짐 — 12/28 사건)
+    # 0-A) 거래 월물 → 근월 연속(NQ=F) 순서, 1분봉이 부족하면 5분봉(15:55 봉 종가 = 16:00 ET)
+    _fut = (contract_symbols(contract) if USE_CONTRACT_SYM else []) + ["MNQ=F", "NQ=F"]
     if CLOSE_1600:
-        try:
-            b = fetch_1600(DATA_SYMBOL)
-            if len(b) >= 3 and b[-1][1] > 5000:
-                return b[-1][1], b[-2][1], b[-3][1], b[-1][0], f"{DATA_SYMBOL} 16:00ET", [x[1] for x in b]
-        except Exception as e:
-            errs.append(f"1600: {e}")
-    # 1) 헌터 앱 (선물 직접)
-    for sym in (DATA_SYMBOL, "NQ=F"):
-        try:
-            b = drop_intraday(fetch_hunter(sym))
-            if len(b) >= 3 and b[-1][1] > 5000:
-                return b[-1][1], b[-2][1], b[-3][1], b[-1][0], f"{sym}/hunter", [x[1] for x in b]
-        except Exception as e:
-            errs.append(f"hunter {sym}: {e}")
-
-    # 2) 야후 (429 대비 재시도)
-    for sym in (DATA_SYMBOL, "NQ=F"):
-        for attempt in range(3):
+        for sym in _fut:
+            for iv in ("1m", "5m"):
+                try:
+                    b = fetch_1600(sym, interval=iv)
+                    if len(b) >= 3 and b[-1][1] > 5000:
+                        return b[-1][1], b[-2][1], b[-3][1], b[-1][0], f"{sym} 16:00ET" + ("" if iv == "1m" else " (5분봉)"), [x[1] for x in b]
+                except Exception as e:
+                    errs.append(f"{sym} {iv}: {str(e)[:40]}")
+    # 1) 선물 일봉 (마지막 수단 — 16:00 이 아니라 정산가라 조금 다를 수 있음)
+    for sym in _fut:
+        for fn, tag in ((fetch_hunter, "hunter"), (fetch_yahoo, "yahoo")):
             try:
-                b = drop_intraday(fetch_yahoo(sym))
+                b = drop_intraday(fn(sym))
                 if len(b) >= 3 and b[-1][1] > 5000:
-                    return b[-1][1], b[-2][1], b[-3][1], b[-1][0], f"{sym}/yahoo", [x[1] for x in b]
+                    return b[-1][1], b[-2][1], b[-3][1], b[-1][0], f"{sym}/{tag} 일봉", [x[1] for x in b]
             except Exception as e:
-                errs.append(f"yahoo {sym} #{attempt+1}: {e}")
-                time.sleep(3 * (attempt + 1))
-
-    # 3) Stooq (^NDX 지수)
-    sc_ndx = float(os.getenv("NDX_SCALE", "1.0"))
-    try:
-        b = drop_intraday(fetch_stooq("^ndx"))
-        if len(b) >= 3 and b[-1][1] > 5000:
-            return (b[-1][1]*sc_ndx, b[-2][1]*sc_ndx, b[-3][1]*sc_ndx,
-                    b[-1][0], "^NDX/stooq", [x[1]*sc_ndx for x in b])
-    except Exception as e:
-        errs.append(f"stooq ^ndx: {e}")
-
-    # 4) QQQ × 배율
-    sc = float(os.getenv("QQQ_SCALE", "41.4"))
-    for fn, tag in ((fetch_hunter, "hunter"), (fetch_stooq, "stooq"), (fetch_yahoo, "yahoo")):
-        try:
-            b = drop_intraday(fn("qqq.us" if tag == "stooq" else "QQQ"))
-            if len(b) >= 3:
-                return b[-1][1]*sc, b[-2][1]*sc, b[-3][1]*sc, b[-1][0], f"QQQ×{sc}/{tag}", [x[1]*sc for x in b]
-        except Exception as e:
-            errs.append(f"{tag} QQQ: {e}")
+                errs.append(f"{tag} {sym}: {str(e)[:40]}")
 
     for e in errs: log("  ", e)
     raise RuntimeError(f"모든 시세 소스 실패 ({len(errs)}건)")
