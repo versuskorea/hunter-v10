@@ -69,7 +69,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:14px/1.
     <a class="back" href="dash.html">‹</a>
     <div class="seg" id="symSeg"></div>
     <div class="seg" id="tfSeg"></div>
-    <div class="seg" id="pfSeg"><button id="pfBtn">📊 실적</button><button id="odBtn">✋ 주문</button></div>
+    <div class="seg" id="pfSeg"><button id="mkBtn">🏷 체결</button><button id="pfBtn">📊 실적</button><button id="odBtn">✋ 주문</button></div>
   </div>
   <div class="px"><span id="sym">SOXL</span><b id="last">-</b><span class="c" id="chg"></span><span class="s"><span class="dot" id="dot"></span><span id="stat">불러오는 중</span></span></div>
   <div class="ohlc" id="ohlc"></div>
@@ -196,7 +196,10 @@ async function getJ(u, h) { const r = await fetch(u, { headers: h || {}, cache: 
 // 체결 표시: ▼ 매도(초록 이익 · 빨강 손실), ▲ 매수(진입가와 가장 가까운 봉, 시각 기록이 없어서 추정)
 let TRADES = [], BUYS = [];
 const kindOf = x => /^절반 손절/.test(x.why) ? '절반손절' : /^절반/.test(x.why) ? '절반익절' : /^본전/.test(x.why) ? '본전' : /익절|TP/i.test(x.why) ? '익절' : /손절|SL|STOP/i.test(x.why) ? (x.pnl >= 0 ? '본전' : '손절') : /EOD|정리|종가/.test(x.why) ? '마감정리' : '매도';
+let SHOWMK = (() => { try { return localStorage.getItem('hand_mk') !== '0'; } catch { return true; } })();
+function mkBtnUp() { const b = $('#mkBtn'); if (b) b.className = SHOWMK ? 'on' : ''; }
 function marks() {
+  if (!SHOWMK) return [];
   const mk = [], step = TF * 60, have = new Set(BARS.map(b => b.time));
   const bt = ms => Math.floor(ms / 1000 / step) * step + KST;
   const ins = new Map(), got = new Set();
@@ -309,7 +312,17 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { hid
 let plines = [], PLAB = [], DAILY = {}, FX = 1400, ALLTR = [];
 const labBox = document.createElement('div'); labBox.style.cssText = 'position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none;z-index:3';
 $('#main').style.position = 'relative'; $('#main').appendChild(labBox);
-function drawLab() { labBox.innerHTML = PLAB.map(x => { const y = cs.priceToCoordinate(x.p); return y == null ? '' : `<span style="position:absolute;left:6px;top:${Math.round(y) - 10}px;background:#0b0d14;border:1px solid ${x.c};color:${x.c};font:700 11px 'JetBrains Mono',monospace;padding:1px 5px;border-radius:5px;white-space:nowrap">${x.t} ${x.p.toFixed(2)}</span>`; }).join(''); }
+function hiLo() {   // 화면에 보이는 봉 중 고점·저점 — 지금 가격 대비 %
+  const r = ch.timeScale().getVisibleLogicalRange(); if (!r || !BARS.length) return '';
+  const a = Math.max(0, Math.ceil(r.from)), b = Math.min(BARS.length - 1, Math.floor(r.to)); if (b <= a) return '';
+  let hi = a, lo = a; for (let i = a; i <= b; i++) { if (BARS[i].high > BARS[hi].high) hi = i; if (BARS[i].low < BARS[lo].low) lo = i; }
+  const now = BARS[BARS.length - 1].close, W = $('#main').clientWidth;
+  const tag = (i, p, above) => { const x = ch.timeScale().logicalToCoordinate(i), y = cs.priceToCoordinate(p); if (x == null || y == null) return '';
+    const pc = (p / now - 1) * 100, c = pc >= 0 ? '#22c55e' : '#ef4444', left = Math.max(2, Math.min(W - 130, Math.round(x) - 40));
+    return `<span style="position:absolute;left:${left}px;top:${Math.round(y) + (above ? -22 : 6)}px;background:rgba(11,13,20,.85);border:1px solid #334155;color:#e5e7eb;font:700 11px 'JetBrains Mono',monospace;padding:1px 5px;border-radius:5px;white-space:nowrap">${above ? '고' : '저'} ${fmt(p)} <b style="color:${c}">${pc >= 0 ? '+' : ''}${pc.toFixed(2)}%</b></span>`; };
+  return tag(hi, BARS[hi].high, true) + tag(lo, BARS[lo].low, false);
+}
+function drawLab() { labBox.innerHTML = hiLo() + PLAB.map(x => { const y = cs.priceToCoordinate(x.p); return y == null ? '' : `<span style="position:absolute;left:6px;top:${Math.round(y) - 10}px;background:#0b0d14;border:1px solid ${x.c};color:${x.c};font:700 11px 'JetBrains Mono',monospace;padding:1px 5px;border-radius:5px;white-space:nowrap">${x.t} ${x.p.toFixed(2)}</span>`; }).join(''); }
 setInterval(drawLab, 400);
 async function loadState() {
   if (!pin) { $('#info').innerHTML = 'PIN 이 없어서 줄을 못 불러와요 · 대시보드에서 한 번 열어주세요'; return; }
@@ -356,6 +369,8 @@ function drawPerf() {
   $('#perf').innerHTML = `<table><tr><th>거래일</th><th>매도</th><th>손익</th><th>원화</th><th>수익률</th></tr>${row('합계', { n: tn, w: tw, pnl: tp, cost: tc }, 'tot')}${body}</table>`
     + `<div style="color:var(--dim);font-size:10.5px;margin-top:5px">수익률 = 손익 ÷ 판 주식의 매수금액 · 거래일은 한국 10시~다음날 10시 · 원화는 지금 환율 ${Math.round(FX).toLocaleString()}</div>`;
 }
+$('#mkBtn').onclick = () => { SHOWMK = !SHOWMK; try { localStorage.setItem('hand_mk', SHOWMK ? '1' : '0'); } catch { } mkBtnUp(); cs.setMarkers(marks()); };
+mkBtnUp();
 $('#pfBtn').onclick = () => { const on = $('#perf').classList.toggle('on'); $('#pfBtn').classList.toggle('on', on); if (on) drawPerf(); };
 if (Q.get('perf')) { $('#perf').classList.add('on'); $('#pfBtn').classList.add('on'); }
 
