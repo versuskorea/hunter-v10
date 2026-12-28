@@ -250,6 +250,8 @@ def order(side, qty, sym, why):
 def contracts(st, bst, px):
     fx = B.FX; mg = B.MARGIN_USD * fx * (1 + B.BUFFER)
     eq = B.TOTAL_PAID + float(bst.get("realized") or 0) + float(st.get("realized") or 0)
+    if B.ACCT_EQ and bst.get("acct_eq"):   # v6.0 봇이 마지막 판정 때 본 한투 계좌 평가액 (웨이브 수익 포함)
+        eq = float(bst["acct_eq"])
     held = sum(int(x.get("qty", 0)) for x in (bst.get("positions") or []))
     n = int(round(eq * LEV / (px * B.MULT * fx)))
     room = int(eq // mg) - held
