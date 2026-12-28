@@ -1,12 +1,5 @@
 {
-  "positions": [
-    {
-      "entry": 27821.25,
-      "date": "2026-12-22",
-      "qty": 2,
-      "m": "def"
-    }
-  ],
+  "positions": [],
   "history": [
     {
       "entry": 30565.5,
@@ -217,13 +210,23 @@
       "exit_date": "2026-12-23",
       "pnl_krw": 108800.0,
       "reason": "MOC"
+    },
+    {
+      "entry": 27821.25,
+      "date": "2026-12-22",
+      "qty": 2,
+      "m": "def",
+      "exit": 27924.63,
+      "exit_date": "2026-12-28",
+      "pnl_krw": 562387,
+      "reason": "수동청산(API 장애)"
     }
   ],
-  "realized": 384200.0,
+  "realized": 946587.0,
   "step": 0,
   "equity": 67866160.0,
   "last_date": "2026-12-28",
-  "contract": "MNQH27",
+  "contract": null,
   "cfg": {
     "buy_pct": 0.5,
     "sell_pct": 0.3,
