@@ -405,7 +405,7 @@ async function pitSave(msg) {
     const j = await r.json(); if (!r.ok || !j.ok) throw new Error(j.error || r.status);
     pmsg(msg + ' · 1분 안에 봇이 읽어요');
   } catch (e) { pmsg('저장 실패: ' + (e.message || e) + ' · 원래대로 다시 불러옴', 1); }
-  PIT_BUSY = false; setTimeout(loadState, 1500);
+  PIT_BUSY = false; HS_HOT = Date.now() + 90000; setTimeout(loadState, 1500);
 }
 function pitTog(i) { const l = LINES[i]; LINES[i] = l.startsWith('#') ? l.replace(/^#\s*/, '') : '# ' + l; pitSave(LINES[i].startsWith('#') ? '멈춤 (기록 유지)' : '다시 켬'); }
 function pitDel(i) { if (!confirm('이 줄을 지울까요?\n' + LINES[i])) return; LINES.splice(i, 1); pitSave('지움'); }
@@ -458,6 +458,20 @@ $('#odBtn').classList.toggle('on', wide());
 
 reload().then(loadState);
 setInterval(() => { if (!document.hidden) loadState(); }, 20000);
+// 12/29 손 주문 상태가 바뀌면(체결·주문) 바로 다시 그린다 — 매수·매도 중엔 3초, 평소 10초마다 가벼운 조회
+let HS_SIG = '', HS_LAST = 0, HS_HOT = 0;
+setInterval(async () => {
+  if (document.hidden || PIT_BUSY || !pin) return;
+  const hot = Date.now() < HS_HOT || Object.values(PIT_R).some(s => s && (s.st === 'buying' || s.st === 'selling' || (s.ord && s.ord.no)));
+  if (!hot && Date.now() - HS_LAST < 10000) return;
+  HS_LAST = Date.now();
+  try {
+    const j = await getJ('/api/dash?man=1', { 'x-pin': pin });
+    const sig = JSON.stringify([j.manual && j.manual.lines, j.manual && j.manual.raw && j.manual.raw.rules]);
+    if (HS_SIG && sig !== HS_SIG) loadState();
+    HS_SIG = sig;
+  } catch { /* 다음에 */ }
+}, 3000);
 </script>
 </body>
 </html>
