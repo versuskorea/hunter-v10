@@ -379,6 +379,22 @@ function pitHist(mn, j) {
 }
 // ── 웅덩이 조작 ──
 let LINES = [], PIT_R = {}, PIT_BUSY = false;
+// 12/29 손 주문 상태 빠른 갱신 — 매수·매도 중이거나 줄을 막 저장했으면 3초, 아니면 10초마다 (전체 새로고침은 1분)
+let PIT_FAST_UNTIL = 0, PIT_LAST = 0, PIT_SIG = '';
+setInterval(async () => {
+  if (document.hidden || PIT_BUSY) return;
+  const hot = Date.now() < PIT_FAST_UNTIL || Object.values(PIT_R).some(s => s && (s.st === 'buying' || s.st === 'selling' || (s.ord && s.ord.no)));
+  if (!hot && Date.now() - PIT_LAST < 10000) return;
+  PIT_LAST = Date.now();
+  try {
+    const j = await (await fetch('/api/dash?man=1', { headers: { 'x-pin': window.__pin || getPin() }, cache: 'no-store' })).json();
+    if (!j.manual || PIT_BUSY) return;
+    const sig = JSON.stringify([j.manual.lines, j.manual.raw.rules]);
+    if (sig === PIT_SIG) return; PIT_SIG = sig;
+    PIT_R = j.manual.raw.rules || {}; LINES = (j.manual.lines || []).slice();
+    if ($('#pitLines')) pitLines();
+  } catch { /* 다음에 */ }
+}, 3000);
 const OPT = { RTH: false, EOD: true, REPEAT: false, SKIP: true, BE: true, PK: false, HS: true };   // 12/22 PK 끔: 웅덩이(PEAK) 빼서 PEAK 붙으면 줄이 거부됨   // 장 마감 정리 기본 켬 (12/14: 하루 지나면 리셋)
 function pitLines() {
   const el = $('#pitLines'); if (!el) return;
@@ -391,7 +407,7 @@ function pitLines() {
   }).join('') : '<div class="k" style="font-size:13px">등록된 줄 없음</div>';
 }
 function pmsg(t, err) { const m = $('#pmsg'); if (m) { m.textContent = t; m.className = err ? 'err' : 'ok'; } }
-async function pitSave(msg) {
+async function pitSave(msg) { PIT_FAST_UNTIL = Date.now() + 90000;
   PIT_BUSY = true; pitLines(); pmsg('저장 중…');
   try {
     const r = await fetch('/api/settings', { method: 'POST', headers: { 'x-pin': window.__pin || getPin(), 'content-type': 'application/json' }, body: JSON.stringify({ set: { MANUAL: LINES.join('\n') } }) });
