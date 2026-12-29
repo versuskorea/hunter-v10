@@ -235,7 +235,7 @@ function render(j) {
     const wUnr = it.pos && it.entry ? Math.sign(+it.pos) * (mpx - it.entry) * 2 * (+it.qty || 1) * FXm : 0;
     const wToday = conv((it.trades || []).filter(t => t.d === it.day).reduce((a, t) => a + (+t.pnl || 0), 0));
     mnqKrw = seedM ? seedM + conv(m.realized) + conv(it.realized) + unrM + wUnr : m.equity;
-    const pos = (m.positions || []).length;
+    const pos = (m.positions || []).reduce((t, q) => t + (+q.qty || 1), 0);   // 12/30 티어 수가 아니라 계약 수 합계
     cards.push(`<div class="card"><h2>MNQ <a href="mnq.html" class="tag">보드 →</a></h2>
       <div class="big">${krw(mnqKrw)} <span class="${cls(mnqKrw - seedM)}" style="font-size:14px">${seedM ? sg((mnqKrw / seedM - 1) * 100) : ''}</span></div>
       ${seedM ? row('시드 (납입)', krw(seedM)) : ''}
