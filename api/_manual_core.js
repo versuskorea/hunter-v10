@@ -43,6 +43,7 @@ export function parseRules(text, year) {
     if (!/^[A-Z]{1,6}$/.test(sym) || !['BUY', 'SELL'].includes(side) || !(qty > 0)) {
       errors.push(`형식 오류: ${line}`); continue;
     }
+    if (side === 'BUY' && qty > 1000) { errors.push(`손 주문은 최대 1,000주예요: ${line}`); continue; }   // 12/30
     const r = { key: line, sym, side, qty, cond: null, tp: null, sl: null, exp: null, at: null, pit: null, trend: null, rth: false, repeat: false, eod: false, risk: null, trail: null, peak: null, half: null, hsl: null };
     let bad = false;
     for (let i = 3; i < t.length; i++) {
