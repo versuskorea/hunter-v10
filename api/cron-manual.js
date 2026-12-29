@@ -465,6 +465,15 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
 
       let qty = d.qty;
       const h = paper ? null : (await getHold())[r.sym];
+      if (d.act === 'BUY') {
+        // 12/30 손 주문 전체 보유(모든 줄 합계 + 체결 대기 매수)가 MANUAL_MAX_QTY(기본 1,000주)를 넘지 않게
+        const cap = num(vars.MANUAL_MAX_QTY, 1000);
+        const open = Object.entries(S.rules).reduce((t, [k, x]) => t + Math.max(0, (x.bought || 0) - (x.sold || 0)) + (k !== r.key && x.ord && x.ord.side === 'BUY' ? (+x.ord.qty || 0) : 0), 0);
+        const room = cap - open;
+        if (room <= 0) { if (!st.capWarned) say.push(`⚠️ ${r.sym} 매수 보류: 손 주문 보유 ${open}주 = 최대 ${cap}주`); st.capWarned = 1; continue; }
+        st.capWarned = 0;
+        if (qty > room) { say.push(`ℹ️ ${r.sym} 최대 ${cap}주 → ${qty}주 대신 ${room}주`); qty = room; }
+      }
       if (d.act === 'BUY' && !paper) {
         const cash = await broker.cash();
         const can = Math.floor((cash - floor) / d.px);
