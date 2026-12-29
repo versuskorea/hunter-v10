@@ -151,6 +151,12 @@ export default async function handler(req, res) {
   let vars = {};
   try { vars = await V.readAll(); } catch (e) { vars = { _err: String(e.message || e) }; }
 
+  // 12/29 손 주문 상태만 가볍게 (대시보드·차트가 체결 직후 몇 초 안에 반영하려고 자주 부름)
+  if (req.query && req.query.man) {
+    const ms = pj(vars.MANUAL_STATE) || {};
+    return res.status(200).json({ ok: true, manual: { lines: String(vars.MANUAL || '').split('\n').map(x => x.trim()).filter(x => x && x !== '#'), rules: ms.rules || null, raw: { rules: ms.rules || {}, trades: (ms.trades || []).slice(-20), buys: (ms.buys || []).slice(-20) } } });
+  }
+
   // 시세·파일·계좌를 한꺼번에 받는다 (계좌 둘은 앱키를 바꿔 끼우므로 서로는 차례로)
   const accts = lite ? Promise.resolve([null, null]) : (async () => {
     const a1 = await account(vars, { keyEnv: 'MERITZ_APP_KEY', secEnv: 'MERITZ_APP_SECRET', varName: 'MANUAL_TOKEN', salt: 'manual-token:', px: ['SOXL', 'SOXS', 'QQQ'] });
