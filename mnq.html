@@ -198,11 +198,14 @@ function closes1600(sym){
   var url = API + '/api/history?symbol=' + encodeURIComponent(sym)
           + '&start=' + ymd(-6) + '&end=' + ymd(1)
           + '&interval=1m&ext=1&_=' + Date.now();   // ext=1: 정규장 밖(휴장일·밤 세션) 봉도 받아 현재가가 멈추지 않게
-  return fetch(url, {cache:'no-store'}).then(function(r){
-    if(!r.ok) throw new Error('HTTP ' + r.status);
-    return r.json();
-  }).then(function(d){
-    if(d.error || !d.bars || !d.bars.length) throw new Error(d.error || 'no 1m bars');
+  var get = function(u){ return fetch(u, {cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function(d){ if(d.error || !d.bars || !d.bars.length) throw new Error(d.error || 'no bars'); return d; }); };
+  // 야후 선물 1분봉이 비는 날이 있어 → 5분봉(range 방식)으로 대신 받는다
+  var url5 = API + '/api/history?symbol=' + encodeURIComponent(sym) + '&interval=5m&ext=1&_=' + Date.now();
+  var url5f = API + '/api/history?symbol=MNQ%3DF&interval=5m&ext=1&_=' + Date.now();
+  return get(url).catch(function(){ return get(url5); }).catch(function(){ return get(url5f); }).then(function(d){
+    var cut = ymd(-8);
+    if(d.interval === '5m') d.bars = d.bars.filter(function(b){ return b.date >= cut; });
     window.RAW1M = d.bars;
     var byDay = {};
     for(var i=0;i<d.bars.length;i++){
