@@ -277,14 +277,23 @@ function render(j) {
     // 사이클 진행바: 보유 티어 · 매도가까지 · 다음 매수까지
     const sells = (p.rows || []).filter(r => r.side === 'SELL'), maxT = p.mode === 'def' ? 5 : 6;
     const held = new Set(sells.map(r => r.tier)).size;
-    const sp = sells.filter(r => r.price).map(r => r.price), sMin = sp.length ? Math.min(...sp) : null;
+    let sp = sells.filter(r => r.price).map(r => r.price), sMin = sp.length ? Math.min(...sp) : null;
+    // 주문표 날 장이 끝났으면(다음 주문표 전) 내일 방어 매도가를 미리 계산: 1.007 × (그날 종가 + 전날 종가) ÷ 1.993
+    const etNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' }));
+    const etD = etNow.getFullYear() + '-' + String(etNow.getMonth() + 1).padStart(2, '0') + '-' + String(etNow.getDate()).padStart(2, '0');
+    const planDone = p.date && (etD > p.date || (etD === p.date && etNow.getHours() >= 16));
+    const cDone = px.SOXL && px.SOXL.reg > 0 ? px.SOXL.reg : null;
+    const nextSell = planDone && p.mode === 'def' && cDone && p.c1 > 0 && sells.length ? Math.round(1.007 * (cDone + p.c1) / 1.993 * 100) / 100 : null;
+    if (nextSell) sMin = nextSell;
     const bp = (p.rows || []).filter(r => r.side === 'BUY' && r.price).map(r => r.price), bMax = bp.length ? Math.max(...bp) : null;
     let snBar = `<div class="sub">보유 티어 ${held} / ${maxT}</div><div class="tiers">${Array.from({ length: maxT }, (_, i) => `<i class="${i < held ? 'on' : ''}"></i>`).join('')}</div>`;
-    if (lp && sMin) { const g = Math.min(1, lp / sMin); snBar += `<div class="sub">매도가 ${f2(sMin)}까지 ${lp >= sMin ? '도달 🎉' : sg((sMin / lp - 1) * 100)}</div><div class="pg"><i style="width:${g * 100}%;background:linear-gradient(90deg,#3b82f6,#38bdf8)"></i></div>`; }
-    if (lp && bMax) snBar += `<div class="sub">다음 매수 ${f2(bMax)} ${lp <= bMax ? '— 지금가면 매수 구간' : '까지 ' + sg((bMax / lp - 1) * 100)}</div>`;
+    if (lp && sMin) { const g = Math.min(1, lp / sMin); snBar += `<div class="sub">${nextSell ? '다음 장 ' : ''}매도가 ${f2(sMin)}까지 ${lp >= sMin ? '도달 🎉' : sg((sMin / lp - 1) * 100)}</div><div class="pg"><i style="width:${g * 100}%;background:linear-gradient(90deg,#3b82f6,#38bdf8)"></i></div>`; }
+    if (lp && bMax && !planDone) snBar += `<div class="sub">다음 매수 ${f2(bMax)} ${lp <= bMax ? '— 지금가면 매수 구간' : '까지 ' + sg((bMax / lp - 1) * 100)}</div>`;
     cards.push(`<div class="card"><h2>스나이퍼 <span class="tag">${p.mode === 'def' ? '방어' : p.mode === 'atk' ? '공격' : esc(p.mode)}</span> <a href="chart.html?k=sniper" class="tag">차트 →</a></h2>
       ${snBar}
-      ${row('주문표 날짜', esc(p.date) + (p.placed ? ' · 접수됨' : ' · 미접수'))}
+      ${row('주문표 날짜', esc(p.date) + (p.placed ? ' · 접수됨' : ' · 미접수') + (planDone ? ' · 장 마감' : ''))}
+      ${nextSell ? row('다음 장 매도가 (예상)', f2(nextSell) + ` · 종가 ${f2(cDone)}·${f2(p.c1)} 기준`) : ''}
+      ${planDone && j.sniper.cfg && j.sniper.cfg.seed ? row('시드 (다음 주문표부터)', usd(j.sniper.cfg.seed)) : ''}
       ${row('장부 주식 (주문 전)', f0(p.ledger_sh) + '주')}
       ${row('장부 자산 (주문 전 종가)', usd(p.ledger_E))}
       ${row('계좌 SOXL', soxl == null ? '–' : f0(soxl) + '주')}
@@ -294,7 +303,7 @@ function render(j) {
         return row('장부 밖 주식 (자동)', (ex >= 0 ? '+' : '') + f0(ex) + '주' + (nq || wq ? ` · 밤돌파 ${f0(nq)} · 웨이브 ${f0(wq)} · 기타 ${f0(ex - nq - wq)}` : ''));
       })()}
       ${rows ? `<table><tr><th>주문</th><th>방식</th><th>가격</th><th>수량</th></tr>${rows}</table>` : ''}
-      ${lp && p.rows ? row('지금가 대비 매도가', p.rows.filter(r => r.side === 'SELL' && r.price).map(r => sg(pct(r.price, lp))).slice(0, 1).join('') || '–') : ''}
+      ${lp && p.rows ? row('지금가 대비 매도가', nextSell ? sg(pct(nextSell, lp)) + ' (다음 장)' : (p.rows.filter(r => r.side === 'SELL' && r.price).map(r => sg(pct(r.price, lp))).slice(0, 1).join('') || '–')) : ''}
     </div>`);
   } else cards.push(`<div class="card"><h2>스나이퍼</h2><div class="err">${esc(p && p.err || '주문표 없음')}</div></div>`);
 
