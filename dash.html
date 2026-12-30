@@ -311,6 +311,8 @@ function render(j) {
       ${nextSell ? row('다음 장 매도가 (예상)', f2(nextSell) + ` · 종가 ${f2(cDone)}·${f2(p.c1)} 기준`) : ''}
       ${row('계좌 SOXL', soxl == null ? '–' : f0(soxl) + '주' + (avg1 ? ` · 평단 ${f2(avg1)}` : '') + (lp && avg1 ? ` · ${sg(pct(lp, avg1))}` : '') + (nq || wq ? ` · 밤돌파 ${f0(nq)} · 웨이브 ${f0(wq)} 포함` : ''))}
       ${j.sniper.cfg && j.sniper.cfg.seed ? row('시드', usd(j.sniper.cfg.seed)) : ''}
+      ${(() => { const need = tierQ.reduce((x, t) => x + t.q, 0); if (!need || acctSn == null) return ''; const gap = need - acctSn;
+        return row(`${tierQ.length}티어까지 필요`, `<b>${f0(need)}주</b> · 계좌 ${f0(acctSn)}주 · ${gap > 0 ? `<span class="dn">부족 ${f0(gap)}주</span>` : gap < 0 ? `<span class="up">초과 ${f0(-gap)}주</span>` : '딱 맞음'}`); })()}
       ${rows ? `<table><tr><th>주문</th><th>방식</th><th>가격</th><th>수량</th><th>계좌</th></tr>${rows}</table>` : ''}
       ${lp && p.rows ? row('지금가 대비 매도가', nextSell ? sg(pct(nextSell, lp)) + ' (다음 장)' : (p.rows.filter(r => r.side === 'SELL' && r.price).map(r => sg(pct(r.price, lp))).slice(0, 1).join('') || '–')) : ''}
     </div>`);
