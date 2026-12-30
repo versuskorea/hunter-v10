@@ -6,6 +6,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/api/mz/:k/:p*",
+      "destination": "/api/mzproxy?k=:k&p=:p*"
+    },
+    {
       "source": "/icon-192.png",
       "destination": "/api/push?icon=192"
     },
