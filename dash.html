@@ -272,11 +272,10 @@ function render(j) {
   const p = j.sniper && j.sniper.plan;
   if (p && !p.err) {
     const soxl = (j.acct1 && j.acct1.hold && j.acct1.hold.SOXL) ? j.acct1.hold.SOXL.qty : null;
-    const rows = (p.rows || []).map(r => `<tr><td>${r.side === 'BUY' ? '<span class="up">매수</span>' : '<span class="dn">매도</span>'} ${esc(r.tier || '')}</td><td>${r.type}</td><td>${r.price ? f2(r.price) : 'MOC'}</td><td>${f0(r.qty)}</td></tr>`).join('');
     const lp = px.SOXL ? px.SOXL.last : null;
     // 사이클 진행바: 보유 티어 · 매도가까지 · 다음 매수까지
     const sells = (p.rows || []).filter(r => r.side === 'SELL'), maxT = p.mode === 'def' ? 5 : 6;
-    const held = new Set(sells.map(r => r.tier)).size;
+    let held = new Set(sells.map(r => r.tier)).size;
     let sp = sells.filter(r => r.price).map(r => r.price), sMin = sp.length ? Math.min(...sp) : null;
     // 주문표 날 장이 끝났으면(다음 주문표 전) 내일 방어 매도가를 미리 계산: 1.007 × (그날 종가 + 전날 종가) ÷ 1.993
     const etNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' }));
@@ -285,7 +284,18 @@ function render(j) {
     const cDone = px.SOXL && px.SOXL.reg > 0 ? px.SOXL.reg : null;
     const nextSell = planDone && p.mode === 'def' && cDone && p.c1 > 0 && sells.length ? Math.round(1.007 * (cDone + p.c1) / 1.993 * 100) / 100 : null;
     if (nextSell) sMin = nextSell;
+    // 장 마감 뒤: 종가로 LOC 체결 여부를 따져 장부를 마감 기준으로 (매수 LOC 가격 ≥ 종가, 매도 LOC 가격 ≤ 종가, MOC 는 체결)
+    const fillOf = r => !(planDone && cDone) ? null : (!r.price ? true : r.side === 'BUY' ? r.price >= cDone : r.price <= cDone);
+    let shAfter = null;
+    if (planDone && cDone) {
+      const tiers = new Set(); shAfter = +p.ledger_sh || 0;
+      (p.rows || []).forEach(r => { const f = fillOf(r);
+        if (r.side === 'SELL') { if (f) shAfter -= +r.qty || 0; else tiers.add(r.tier); }
+        else if (f) { shAfter += +r.qty || 0; tiers.add(r.tier); } });
+      held = tiers.size;
+    }
     const bp = (p.rows || []).filter(r => r.side === 'BUY' && r.price).map(r => r.price), bMax = bp.length ? Math.max(...bp) : null;
+    const rows = (p.rows || []).map(r => { const f = fillOf(r); return `<tr><td>${r.side === 'BUY' ? '<span class="up">매수</span>' : '<span class="dn">매도</span>'} ${esc(r.tier || '')}</td><td>${r.type}</td><td>${r.price ? f2(r.price) : 'MOC'}</td><td>${f0(r.qty)}${f == null ? '' : f ? ' <span class="up">체결</span>' : ' <span class="k">미체결</span>'}</td></tr>`; }).join('');
     let snBar = `<div class="sub">보유 티어 ${held} / ${maxT}</div><div class="tiers">${Array.from({ length: maxT }, (_, i) => `<i class="${i < held ? 'on' : ''}"></i>`).join('')}</div>`;
     if (lp && sMin) { const g = Math.min(1, lp / sMin); snBar += `<div class="sub">${nextSell ? '다음 장 ' : ''}매도가 ${f2(sMin)}까지 ${lp >= sMin ? '도달 🎉' : sg((sMin / lp - 1) * 100)}</div><div class="pg"><i style="width:${g * 100}%;background:linear-gradient(90deg,#3b82f6,#38bdf8)"></i></div>`; }
     if (lp && bMax && !planDone) snBar += `<div class="sub">다음 매수 ${f2(bMax)} ${lp <= bMax ? '— 지금가면 매수 구간' : '까지 ' + sg((bMax / lp - 1) * 100)}</div>`;
@@ -295,11 +305,12 @@ function render(j) {
       ${nextSell ? row('다음 장 매도가 (예상)', f2(nextSell) + ` · 종가 ${f2(cDone)}·${f2(p.c1)} 기준`) : ''}
       ${planDone && j.sniper.cfg && j.sniper.cfg.seed ? row('시드 (다음 주문표부터)', usd(j.sniper.cfg.seed)) : ''}
       ${row('장부 주식 (주문 전)', f0(p.ledger_sh) + '주')}
+      ${shAfter != null ? row('장부 주식 (마감 후)', f0(shAfter) + '주') : ''}
       ${row('장부 자산 (주문 전 종가)', usd(p.ledger_E))}
       ${row('계좌 SOXL', soxl == null ? '–' : f0(soxl) + '주')}
       ${(() => { // 장부 밖 주식: 계좌 − 장부를 자동 계산 (EXTRA_SHARES 손으로 안 맞춰도 됨)
         if (soxl == null || p.ledger_sh == null) return '';
-        const ns = (j.night && j.night.state) || {}, nq = (ns.pos && +ns.pos.qty) || 0, w0 = j.wave || {}, wq = (+w0.pos && w0.sym === 'SOXL') ? (+w0.qty || 0) : 0, ex = soxl - p.ledger_sh;
+        const ns = (j.night && j.night.state) || {}, nq = (ns.pos && +ns.pos.qty) || 0, w0 = j.wave || {}, wq = (+w0.pos && w0.sym === 'SOXL') ? (+w0.qty || 0) : 0, ex = soxl - (shAfter != null ? shAfter : p.ledger_sh);
         return row('장부 밖 주식 (자동)', (ex >= 0 ? '+' : '') + f0(ex) + '주' + (nq || wq ? ` · 밤돌파 ${f0(nq)} · 웨이브 ${f0(wq)} · 기타 ${f0(ex - nq - wq)}` : ''));
       })()}
       ${rows ? `<table><tr><th>주문</th><th>방식</th><th>가격</th><th>수량</th></tr>${rows}</table>` : ''}
