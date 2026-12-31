@@ -219,9 +219,9 @@ const R_MNQW = [
 // ── 슬라이더 (손 떼면 바로 저장, 0~100% · 5% 단위)
 const S_WAVE = [['WAVE_CASH', '웨이브 비중', '스나이퍼가 안 쓰는 현금 중 웨이브에 쓸 비율 · 0% = 끔', 0.3]];
 const S_BO = [
-  ['BO_W_ATK', '공격 비중', '공격일 돌파 때 계좌 자산 대비 매수 비율', 0.5],
+  ['BO_W_ATK', '공격 비중', '공격일 돌파 때 계좌 자산 대비 매수 비율', 1],
   ['BO_W_DEF', '수비 비중', '수비일 돌파 때 계좌 자산 대비 매수 비율', 1],
-  ['BO_SOXS_W', 'SOXS 비중', 'SOXL 전일 +2% 이상인 날 남는 현금 중 SOXS 에 쓸 비율', 0.5],
+  ['BO_SOXS_W', 'SOXS 비중', 'SOXL 전일 +2% 이상인 날 남는 현금 중 SOXS 에 쓸 비율', 1],
 ];
 function sliders(el, list, vals) {
   $(el).innerHTML = list.map(([k, t, hint, def]) => {
