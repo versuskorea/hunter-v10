@@ -101,6 +101,7 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:11px;color:var(--dim)}
     <h2>전체 자산 <span class="tag" id="fxTag"></span></h2>
     <div class="big" id="totKrw">–</div>
     <div id="totRows"></div>
+    <div id="rebal"></div>
   </div>
   <div class="card" id="feedCard" style="margin-bottom:12px"></div>
   <div class="grid" id="grid"></div>
@@ -267,6 +268,19 @@ function render(j) {
   } catch (e) { $('#feedCard').innerHTML = '<span class="k">활동 불러오기 실패</span>'; }
   try { HF.alertNew(j); } catch { }
   $('#totRows').innerHTML = row('계좌1', a1.usd == null ? '–' : usdD(a1.usd) + ' · ' + krw(a1.usd * fx)) + row('계좌2', a2.usd == null ? '–' : usdD(a2.usd) + ' · ' + krw(a2.usd * fx)) + row('MNQ', krw(mnqKrw));
+  // ⚖️ 계좌1 : 계좌2 비중 — 한쪽이 60% 를 넘고 스나이퍼가 주식 없는 날이면 50:50 으로 맞출 때 (held = 지금 보유 티어 수, 모르면 null)
+  const rebal = held => {
+    const A = a1.usd, B = a2.usd, T = (A || 0) + (B || 0);
+    if (A == null || B == null || !(T > 0)) { $('#rebal').innerHTML = ''; return; }
+    const w = A / T * 100, big = Math.max(w, 100 - w), mv = Math.abs(A - B) / 2, dir = A > B ? '계좌1 → 계좌2' : '계좌2 → 계좌1';
+    const none = B < T * 0.01, paper = j.bo && String(j.bo.mode || '').toUpperCase() !== 'LIVE';
+    const amt = `${dir} ${usdD(mv)} · ${krw(mv * fx)}`;
+    const msg = big <= 60 ? '<span class="k">60% 안쪽 · 맞출 필요 없음</span>'
+      : held === 0 ? `<b class="warn">⚖️ 맞출 때 · ${amt}</b><br><span class="k">이체 뒤 스나이퍼 시드도 새 금액으로 바꾸기</span>`
+      : `<span class="k">${none ? '계좌2 비어 있음' : '60% 넘음'} · ${held == null ? '스나이퍼 사이클 확인 필요' : `스나이퍼 ${held}티어 보유 중 → 사이클 끝나는 날까지 대기`}<br>지금 기준 ${amt}</span>`;
+    $('#rebal').innerHTML = `<div class="sub" style="margin-top:8px">⚖️ 스나이퍼 ${w.toFixed(0)} : 돌파 ${(100 - w).toFixed(0)}${paper ? ' <span class="tag">돌파 PAPER</span>' : ''}</div><div class="pg"><i style="width:${w}%;background:linear-gradient(90deg,#f87171,#fb923c)"></i></div><div style="font-size:12.5px">${msg}</div>`;
+  };
+  rebal(null);
 
   // 스나이퍼
   const p = j.sniper && j.sniper.plan;
@@ -292,6 +306,7 @@ function render(j) {
       if (r.side === 'SELL') { if (f !== true) tierQ.push({ tier: r.tier, q: +r.qty || 0 }); }
       else if (f === true) tierQ.push({ tier: r.tier, q: +r.qty || 0 }); });
     tierQ.sort((x, y) => tnum(x.tier) - tnum(y.tier));
+    rebal(tierQ.length);
     // 계좌 기준: 밤돌파·웨이브 SOXL 을 뺀 계좌 주식을 def1 부터 채운다 (봇 매도도 계좌 수량 안에서 앞 티어부터 나감)
     const ns = (j.night && j.night.state) || {}, nq = (ns.pos && +ns.pos.qty) || 0, w0 = j.wave || {}, wq = (+w0.pos && w0.sym === 'SOXL') ? (+w0.qty || 0) : 0;
     const acctSn = soxl == null ? null : Math.max(0, soxl - nq - wq);
