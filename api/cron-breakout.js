@@ -77,7 +77,7 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
   const clk = clock(now), et = clk.et, ses = clk.session;
   const mode = String(vars.BO_MODE || 'PAPER').toUpperCase();
   const slip = num(vars.BO_SLIP, 0.005), stopSlip = num(vars.BO_STOP_SLIP, 0.01);
-  const wAtk = num(vars.BO_W_ATK, 0.5), wDef = num(vars.BO_W_DEF, 1.0), wSx = num(vars.BO_SOXS_W, 0.5);
+  const wAtk = num(vars.BO_W_ATK, 1.0), wDef = num(vars.BO_W_DEF, 1.0), wSx = num(vars.BO_SOXS_W, 1.0);
   const wOf = m => (m === 'atk' ? wAtk : wDef);
   // 변동성 맞춤 (BO_VOLT, 예 0.08): 비중 × (기준 변동폭 ÷ 최근 ATR5/종가), 최대 100%. 0 이면 끔
   const volT = num(vars.BO_VOLT, 0);
@@ -96,6 +96,24 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
   if (ses === 'closed') { S.last = `${clk.kst.date} ${clk.kst.hhmm} KST closed`; return { log: ['장 닫힘'] }; }
   S.lock = now.getTime(); await save();
   let qty = 0, cash = 0, sq = 0, mult = 1;
+  // 2초 확인 (정규장 내내, 그 분의 42초까지 · 함수 제한 50초 안). 먼저 닿은 쪽을 돌려준다. 시세 한두 번 실패는 넘어간다
+  let watched = false, sxHit = 0;
+  const sxLevel = () => { const X = S.sx || {}, p = X.plan; return p && p.date === et.date && p.status === 'wait' && !X.pos && et.min >= 9 * 60 + 31 && et.min < 15 * 60 + 58 && p.level > 0 ? p.level : 0; };
+  async function watch(lv, slv) {
+    watched = true;
+    const until = Math.floor(now.getTime() / 60000) * 60000 + 42000;   // 앞 준비에 쓴 시간까지 포함한 실제 시각
+    let bad = 0;
+    while (Date.now() < until) {
+      await (mkt.sleep || sleep)(2000);
+      try {
+        const [a, b] = await Promise.all([lv ? broker.price(SYM, 'regular') : 0, slv ? broker.price(SX, 'regular') : 0]);
+        if (lv && a >= lv) { log.push(`빠른 확인으로 돌파 ${a}`); return { px: a }; }
+        if (slv && b >= slv) { log.push(`빠른 확인으로 SOXS 돌파 ${b}`); sxHit = b; return { px: a }; }
+        bad = 0;
+      } catch (e) { if (++bad >= 3) { log.push(`빠른 확인 중단: ${e.message}`.slice(0, 120)); break; } }
+    }
+    return { px: 0 };
+  }
 
   try {
     // 1) 계좌
@@ -168,15 +186,11 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
           const bars = (await mkt.yahoo(SYM, '1m', '1d', false)).filter(b => b.date === et.date && b.min >= 570);
           const hi = Math.max(...bars.map(b => b.h), 0);
           let px = await broker.price(SYM, 'regular');
-          // 장 시작 6분(23:30~23:36 KST)은 공격 돌파의 3분의 1이 몰리는 구간 → 2초마다 확인 (그 분의 45초까지, 함수 제한 50초 안)
-          if (!(hi >= pl.level || px >= pl.level) && et.min < 9 * 60 + 36) {
-            const deadline = Math.floor(now.getTime() / 60000) * 60000 + 45000;
-            const t0 = Date.now(), until = t0 + Math.max(0, deadline - now.getTime());
-            while (Date.now() < until) {
-              await (mkt.sleep || sleep)(2000);
-              px = await broker.price(SYM, 'regular');
-              if (px >= pl.level) { log.push(`빠른 확인으로 돌파 ${px}`); break; }
-            }
+          // 정규장 내내 2초마다 확인 (SOXS 도 같이). SOXS 주문이 걸려 있으면 그 처리부터
+          const sX = S.sx;
+          if (!(hi >= pl.level || px >= pl.level) && !sX.order && (sX.want == null || sX.want === sq)) {
+            const w = await watch(pl.level, sxLevel());
+            if (w.px > 0) px = w.px;
           }
           if (hi >= pl.level || px >= pl.level) {
             const eq = cash + qty * px;
@@ -315,8 +329,12 @@ export async function runOnce({ vars, broker, now = new Date(), notify = tg, sav
         if (p.level > 0) {
           const bars = (await mkt.yahoo(SX, '1m', '1d', false)).filter(b => b.date === et.date && b.min >= 570);
           const hi = Math.max(...bars.map(b => b.h), 0);
-          const px = await broker.price(SX, 'regular');
-          if (hi >= p.level || px >= p.level) {
+          let px = await broker.price(SX, 'regular');
+          // SOXL 쪽에서 아직 안 봤으면 여기서 2초마다 확인 (방금 낸 주문·알림이 있으면 저장부터 해야 하니 건너뜀)
+          if (!sxHit && !(hi >= p.level || px >= p.level) && !watched && !S.order && !say.length && (S.want == null || S.want === qty)) {
+            await watch(0, p.level); if (sxHit) px = sxHit;
+          }
+          if (sxHit || hi >= p.level || px >= p.level) {
             p.status = 'entered';
             const q = Math.floor((cash * wSx * mult) / (px * (1 + slip)));
             if (q > 0) { X.pos = { date: et.date, qty: q, cost: 0 }; want = q; why = `SOXS 돌파 (${fmt(p.level)})`; }
